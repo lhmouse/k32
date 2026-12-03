@@ -48,21 +48,27 @@ class HTTP_Future
     const cow_string&
     request_uri()
       const noexcept
-      { return this->m_req_uri;  }
+      {
+        return this->m_req_uri;
+      }
 
     // Gets the `Content-Type` of the request message. This field is set by the
     // constructor.
     const cow_string&
     request_content_type()
       const noexcept
-      { return this->m_req_content_type;  }
+      {
+        return this->m_req_content_type;
+      }
 
     // Gets the payload of the request message. For a GET message, the payload
     // shall be empty. This field is set by the constructor.
     const cow_string&
     request_payload()
       const noexcept
-      { return this->m_req_payload;  }
+      {
+        return this->m_req_payload;
+      }
 
     // Gets the status code of the response message. If the connection is closed
     // without a response, zero is returned. If `successful()` yields `false`,

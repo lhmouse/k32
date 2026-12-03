@@ -45,13 +45,17 @@ class Service_Future
     const cow_string&
     opcode()
       const noexcept
-      { return this->m_opcode;  }
+      {
+        return this->m_opcode;
+      }
 
     // Gets the request data. This field is set by the constructor.
     const ::taxon::V_object&
     request()
       const noexcept
-      { return this->m_request;  }
+      {
+        return this->m_request;
+      }
 
     // Gets a vector of all target services with their responses, after all
     // operations have completed successfully. If `successful()` yields `false`,

@@ -35,22 +35,30 @@ class Role
     int64_t
     roid()
       const noexcept
-      { return this->m_roid;  }
+      {
+        return this->m_roid;
+      }
 
     const phcow_string&
     username()
       const noexcept
-      { return this->m_username;  }
+      {
+        return this->m_username;
+      }
 
     const cow_string&
     nickname()
       const noexcept
-      { return this->m_nickname;  }
+      {
+        return this->m_nickname;
+      }
 
     const ::poseidon::UUID&
     agent_service_uuid()
       const noexcept
-      { return this->m_agent_srv;  }
+      {
+        return this->m_agent_srv;
+      }
 
     // Load role cultivation data from the database. This is an internal function
     // called by the role service, after basic information has been filled in.
