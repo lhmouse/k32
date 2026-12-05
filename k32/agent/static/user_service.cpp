@@ -262,332 +262,326 @@ do_server_hws_callback(const shptr<Implementation>& impl,
       ::poseidon::Abstract_Fiber& fiber,
       ::poseidon::Easy_HWS_Event event, linear_buffer&& data)
   {
-    switch(event)
-      {
-      case ::poseidon::easy_hws_open:
-        {
-          ::poseidon::Network_Reference uri;
-          POSEIDON_CHECK(::poseidon::parse_network_reference(uri, data) == data.size());
-          phcow_string path = ::poseidon::decode_and_canonicalize_uri_path(uri.path);
+    switch(event) {
+      case ::poseidon::easy_hws_open: {
+        ::poseidon::Network_Reference uri;
+        POSEIDON_CHECK(::poseidon::parse_network_reference(uri, data) == data.size());
+        phcow_string path = ::poseidon::decode_and_canonicalize_uri_path(uri.path);
 
-          // Wait for database verification.
-          if(impl->db_ready == false) {
-            POSEIDON_LOG_DEBUG(("User database verification in progress"));
-            session->ws_shut_down(::poseidon::ws_status_try_again_later);
-            return;
-          }
-
-          // Copy the authenticator, in case of fiber context switches.
-          User_Service::ws_authenticator_type authenticator;
-          impl->ws_authenticators.find_and_copy(authenticator, path);
-          if(!authenticator) {
-            session->ws_shut_down(user_ws_status_authentication_failure);
-            return;
-          }
-
-          // Call the user-defined authenticator to get the username.
-          User_Record uinfo;
-          uinfo._agent_srv = service.service_uuid();
-          try {
-            authenticator(fiber, uinfo.username, cow_string(uri.query));
-          }
-          catch(exception& stdex) {
-            POSEIDON_LOG_ERROR(("Unhandled exception in `$1 $2`: $3"), path, uri.query, stdex);
-            session->ws_shut_down(::poseidon::ws_status_unexpected_error);
-            return;
-          }
-
-          if(uinfo.username.size() < 3) {
-            POSEIDON_LOG_DEBUG(("Authenticated for `$1`"), path);
-            session->ws_shut_down(user_ws_status_authentication_failure);
-            return;
-          }
-
-          POSEIDON_LOG_INFO(("Authenticated `$1` from `$2`"), uinfo.username, session->remote_address());
-          session->mut_socket_user_data() = uinfo.username.rdstr();
-
-          // Create the user if one doesn't exist. Ensure they can only log in
-          // on a single instance.
-          uinfo.login_address = session->remote_address();
-          uinfo.login_time = system_clock::now();
-
-          static constexpr char insert_into_user[] =
-              R"!!!(
-                INSERT INTO `user`
-                  SET `username` = ?
-                      , `login_address` = ?
-                      , `creation_time` = ?
-                      , `login_time` = ?
-                      , `logout_time` = ?
-                      , `banned_until` = '1999-01-01'
-                  ON DUPLICATE KEY
-                  UPDATE `login_address` = ?
-                         , `login_time` = ?
-              )!!!";
-
-          cow_vector<::poseidon::MySQL_Value> sql_args;
-          sql_args.emplace_back(uinfo.username.rdstr());            // SET `username` = ?
-          sql_args.emplace_back(uinfo.login_address.to_string());   //     , `login_address` = ?
-          sql_args.emplace_back(uinfo.login_time);                  //     , `creation_time` = ?
-          sql_args.emplace_back(uinfo.login_time);                  //     , `login_time` = ?
-          sql_args.emplace_back(uinfo.login_time);                  //     , `logout_time` = ?
-          sql_args.emplace_back(uinfo.login_address.to_string());   // UPDATE `login_address` = ?
-          sql_args.emplace_back(uinfo.login_time);                  //        , `login_time` = ?
-
-          auto task1 = new_sh<::poseidon::MySQL_Query_Future>(::poseidon::mysql_connector,
-                                      ::poseidon::mysql_connector.allocate_tertiary_connection(),
-                                      &insert_into_user, sql_args);
-          ::poseidon::task_scheduler.launch(task1);
-          fiber.yield(task1);
-
-          static constexpr char select_from_user[] =
-              R"!!!(
-                SELECT `creation_time`
-                       , `logout_time`
-                       , `banned_until`
-                  FROM `user`
-                  WHERE `username` = ?
-              )!!!";
-
-          sql_args.clear();
-          sql_args.emplace_back(uinfo.username.rdstr());
-
-          task1 = new_sh<::poseidon::MySQL_Query_Future>(::poseidon::mysql_connector,
-                                      ::poseidon::mysql_connector.allocate_tertiary_connection(),
-                                      &select_from_user, sql_args);
-          ::poseidon::task_scheduler.launch(task1);
-          fiber.yield(task1);
-
-          if(task1->result_row_count() == 0) {
-            POSEIDON_LOG_FATAL(("Could not find user `$1` in database"), uinfo.username);
-            session->ws_shut_down(::poseidon::ws_status_unexpected_error);
-            return;
-          }
-
-          uinfo.creation_time = task1->result_row(0).at(0).as_system_time();   // SELECT `creation_time`
-          uinfo.logout_time = task1->result_row(0).at(1).as_system_time();     //        , `logout_time`
-          uinfo.banned_until = task1->result_row(0).at(2).as_system_time();    //        , `banned_until`
-
-          if(uinfo.login_time < uinfo.banned_until) {
-            POSEIDON_LOG_DEBUG(("User `$1` is banned until `$2`"), uinfo.username, uinfo.banned_until);
-            session->ws_shut_down(user_ws_status_ban);
-            return;
-          }
-
-          // Find my roles.
-          User_Connection uconn;
-          uconn.weak_session = session;
-          uconn.rate_time = steady_clock::now();
-          uconn.pong_time = uconn.rate_time;
-
-          ::taxon::V_object tx_args;
-          tx_args.try_emplace(&"username", uinfo.username.rdstr());
-
-          auto srv_q = new_sh<Service_Future>(do_find_my_monitor(), &"monitor/role/list", tx_args);
-          service.launch(srv_q);
-          fiber.yield(srv_q);
-
-          if(srv_q->response(0).error != "") {
-            POSEIDON_LOG_WARN(("Could not list roles of `$1`: $2"), uinfo.username, srv_q->response(0).error);
-            session->ws_shut_down(::poseidon::ws_status_try_again_later);
-            return;
-          }
-
-          for(const auto& r : srv_q->response(0).obj.at(&"raw_avatars").as_object()) {
-            // For intermediate servers, an avatar is transferred as a JSON
-            // string. We will not send a raw string to the client, so parse it.
-            // Mind a fresh role (that has just been created but has not been
-            // loaded yet), whose avatar is an empty string.
-            int64_t roid = 0;
-            ::asteria::ascii_numget numg;
-            POSEIDON_CHECK(numg.parse_DI(r.first.data(), r.first.length()) == r.first.length());
-            numg.cast_I(roid, 0, INT64_MAX);
-
-            ::taxon::V_object avatar;
-            if(r.second.as_string_length() > 0) {
-              ::taxon::Value temp_value;
-              POSEIDON_CHECK(temp_value.parse(r.second.as_string()));
-              avatar = temp_value.as_object();
-            }
-
-            POSEIDON_LOG_DEBUG(("Found role `$1` of user `$2`"), roid, uinfo.username);
-            uconn.cached_raw_avatars.try_emplace(roid, avatar);
-          }
-
-          do_publish_user_on_redis(fiber, uinfo, impl->redis_role_ttl);
-
-          if(auto ptr = impl->connections.ptr(uinfo.username))
-            if(auto old_session = ptr->weak_session.lock())
-              old_session->ws_shut_down(user_ws_status_login_conflict);
-
-          impl->users.insert_or_assign(uinfo.username, uinfo);
-          impl->connections.insert_or_assign(uinfo.username, uconn);
-          POSEIDON_LOG_INFO(("`$1` connected from `$2`"), uinfo.username, session->remote_address());
-
-          do_welcome_client(impl, fiber, uinfo.username, session);
-          break;
+        // Wait for database verification.
+        if(impl->db_ready == false) {
+          POSEIDON_LOG_DEBUG(("User database verification in progress"));
+          session->ws_shut_down(::poseidon::ws_status_try_again_later);
+          return;
         }
+
+        // Copy the authenticator, in case of fiber context switches.
+        User_Service::ws_authenticator_type authenticator;
+        impl->ws_authenticators.find_and_copy(authenticator, path);
+        if(!authenticator) {
+          session->ws_shut_down(user_ws_status_authentication_failure);
+          return;
+        }
+
+        // Call the user-defined authenticator to get the username.
+        User_Record uinfo;
+        uinfo._agent_srv = service.service_uuid();
+        try {
+          authenticator(fiber, uinfo.username, cow_string(uri.query));
+        }
+        catch(exception& stdex) {
+          POSEIDON_LOG_ERROR(("Unhandled exception in `$1 $2`: $3"), path, uri.query, stdex);
+          session->ws_shut_down(::poseidon::ws_status_unexpected_error);
+          return;
+        }
+
+        if(uinfo.username.size() < 3) {
+          POSEIDON_LOG_DEBUG(("Authenticated for `$1`"), path);
+          session->ws_shut_down(user_ws_status_authentication_failure);
+          return;
+        }
+
+        POSEIDON_LOG_INFO(("Authenticated `$1` from `$2`"), uinfo.username, session->remote_address());
+        session->mut_socket_user_data() = uinfo.username.rdstr();
+
+        // Create the user if one doesn't exist. Ensure they can only log in
+        // on a single instance.
+        uinfo.login_address = session->remote_address();
+        uinfo.login_time = system_clock::now();
+
+        static constexpr char insert_into_user[] =
+            R"!!!(
+              INSERT INTO `user`
+                SET `username` = ?
+                    , `login_address` = ?
+                    , `creation_time` = ?
+                    , `login_time` = ?
+                    , `logout_time` = ?
+                    , `banned_until` = '1999-01-01'
+                ON DUPLICATE KEY
+                UPDATE `login_address` = ?
+                       , `login_time` = ?
+            )!!!";
+
+        cow_vector<::poseidon::MySQL_Value> sql_args;
+        sql_args.emplace_back(uinfo.username.rdstr());            // SET `username` = ?
+        sql_args.emplace_back(uinfo.login_address.to_string());   //     , `login_address` = ?
+        sql_args.emplace_back(uinfo.login_time);                  //     , `creation_time` = ?
+        sql_args.emplace_back(uinfo.login_time);                  //     , `login_time` = ?
+        sql_args.emplace_back(uinfo.login_time);                  //     , `logout_time` = ?
+        sql_args.emplace_back(uinfo.login_address.to_string());   // UPDATE `login_address` = ?
+        sql_args.emplace_back(uinfo.login_time);                  //        , `login_time` = ?
+
+        auto task1 = new_sh<::poseidon::MySQL_Query_Future>(::poseidon::mysql_connector,
+                                    ::poseidon::mysql_connector.allocate_tertiary_connection(),
+                                    &insert_into_user, sql_args);
+        ::poseidon::task_scheduler.launch(task1);
+        fiber.yield(task1);
+
+        static constexpr char select_from_user[] =
+            R"!!!(
+              SELECT `creation_time`
+                     , `logout_time`
+                     , `banned_until`
+                FROM `user`
+                WHERE `username` = ?
+            )!!!";
+
+        sql_args.clear();
+        sql_args.emplace_back(uinfo.username.rdstr());
+
+        task1 = new_sh<::poseidon::MySQL_Query_Future>(::poseidon::mysql_connector,
+                                    ::poseidon::mysql_connector.allocate_tertiary_connection(),
+                                    &select_from_user, sql_args);
+        ::poseidon::task_scheduler.launch(task1);
+        fiber.yield(task1);
+
+        if(task1->result_row_count() == 0) {
+          POSEIDON_LOG_FATAL(("Could not find user `$1` in database"), uinfo.username);
+          session->ws_shut_down(::poseidon::ws_status_unexpected_error);
+          return;
+        }
+
+        uinfo.creation_time = task1->result_row(0).at(0).as_system_time();   // SELECT `creation_time`
+        uinfo.logout_time = task1->result_row(0).at(1).as_system_time();     //        , `logout_time`
+        uinfo.banned_until = task1->result_row(0).at(2).as_system_time();    //        , `banned_until`
+
+        if(uinfo.login_time < uinfo.banned_until) {
+          POSEIDON_LOG_DEBUG(("User `$1` is banned until `$2`"), uinfo.username, uinfo.banned_until);
+          session->ws_shut_down(user_ws_status_ban);
+          return;
+        }
+
+        // Find my roles.
+        User_Connection uconn;
+        uconn.weak_session = session;
+        uconn.rate_time = steady_clock::now();
+        uconn.pong_time = uconn.rate_time;
+
+        ::taxon::V_object tx_args;
+        tx_args.try_emplace(&"username", uinfo.username.rdstr());
+
+        auto srv_q = new_sh<Service_Future>(do_find_my_monitor(), &"monitor/role/list", tx_args);
+        service.launch(srv_q);
+        fiber.yield(srv_q);
+
+        if(srv_q->response(0).error != "") {
+          POSEIDON_LOG_WARN(("Could not list roles of `$1`: $2"), uinfo.username, srv_q->response(0).error);
+          session->ws_shut_down(::poseidon::ws_status_try_again_later);
+          return;
+        }
+
+        for(const auto& r : srv_q->response(0).obj.at(&"raw_avatars").as_object()) {
+          // For intermediate servers, an avatar is transferred as a JSON
+          // string. We will not send a raw string to the client, so parse it.
+          // Mind a fresh role (that has just been created but has not been
+          // loaded yet), whose avatar is an empty string.
+          int64_t roid = 0;
+          ::asteria::ascii_numget numg;
+          POSEIDON_CHECK(numg.parse_DI(r.first.data(), r.first.length()) == r.first.length());
+          numg.cast_I(roid, 0, INT64_MAX);
+
+          ::taxon::V_object avatar;
+          if(r.second.as_string_length() > 0) {
+            ::taxon::Value temp_value;
+            POSEIDON_CHECK(temp_value.parse(r.second.as_string()));
+            avatar = temp_value.as_object();
+          }
+
+          POSEIDON_LOG_DEBUG(("Found role `$1` of user `$2`"), roid, uinfo.username);
+          uconn.cached_raw_avatars.try_emplace(roid, avatar);
+        }
+
+        do_publish_user_on_redis(fiber, uinfo, impl->redis_role_ttl);
+
+        if(auto ptr = impl->connections.ptr(uinfo.username))
+          if(auto old_session = ptr->weak_session.lock())
+            old_session->ws_shut_down(user_ws_status_login_conflict);
+
+        impl->users.insert_or_assign(uinfo.username, uinfo);
+        impl->connections.insert_or_assign(uinfo.username, uconn);
+        POSEIDON_LOG_INFO(("`$1` connected from `$2`"), uinfo.username, session->remote_address());
+
+        do_welcome_client(impl, fiber, uinfo.username, session);
+        break;
+      }
 
       case ::poseidon::easy_hws_text:
-      case ::poseidon::easy_hws_binary:
-        {
-          const phcow_string username = do_get_username(impl, session);
-          if(username.empty())
-            return;
+      case ::poseidon::easy_hws_binary: {
+        const phcow_string username = do_get_username(impl, session);
+        if(username.empty())
+          return;
 
-          ::taxon::Value temp_value;
-          POSEIDON_CHECK(temp_value.parse(data.data(), data.size(), ::taxon::option_json_mode));
-          ::taxon::V_object request = temp_value.as_object();
-          temp_value.clear();
+        ::taxon::Value temp_value;
+        POSEIDON_CHECK(temp_value.parse(data.data(), data.size(), ::taxon::option_json_mode));
+        ::taxon::V_object request = temp_value.as_object();
+        temp_value.clear();
 
-          phcow_string opcode;
-          if(auto ptr = request.ptr(&"%opcode"))
-            opcode = ptr->as_string();
+        phcow_string opcode;
+        if(auto ptr = request.ptr(&"%opcode"))
+          opcode = ptr->as_string();
 
-          ::taxon::Value serial;
-          if(auto ptr = request.ptr(&"%serial"))
-            serial = *ptr;
+        ::taxon::Value serial;
+        if(auto ptr = request.ptr(&"%serial"))
+          serial = *ptr;
 
-          // Check message rate.
-          double rate_limit = impl->client_rate_limit;
-          auto rate_duration = steady_clock::now() - impl->connections.at(username).rate_time;
-          if(rate_duration >= 1s)
-            rate_limit *= duration_cast<duration<double>>(rate_duration).count();
+        // Check message rate.
+        double rate_limit = impl->client_rate_limit;
+        auto rate_duration = steady_clock::now() - impl->connections.at(username).rate_time;
+        if(rate_duration >= 1s)
+          rate_limit *= duration_cast<duration<double>>(rate_duration).count();
 
-          if(++ impl->connections.mut(username).rate_counter > rate_limit) {
-            session->ws_shut_down(user_ws_status_message_rate_limit);
-            return;
-          }
-
-          // Copy the handler, in case of fiber context switches.
-          User_Service::ws_handler_type handler;
-          impl->ws_handlers.find_and_copy(handler, opcode);
-          if(!handler) {
-            POSEIDON_LOG_WARN(("Unknown opcode `$1` from user `$2`"), opcode, username);
-            session->ws_shut_down(user_ws_status_unknown_opcode);
-            return;
-          }
-
-          // Call the user-defined handler to get response data.
-          ::taxon::V_object response;
-          try {
-            handler(fiber, username, response, request);
-            impl->connections.mut(username).pong_time = steady_clock::now();
-          }
-          catch(exception& stdex) {
-            POSEIDON_LOG_ERROR(("Unhandled exception in `$1 $2`: $3"), opcode, request, stdex);
-            session->ws_shut_down(::poseidon::ws_status_unexpected_error);
-            return;
-          }
-
-          if(serial.is_null())
-            break;
-
-          // The client expects a response, so send it.
-          response.try_emplace(&"%serial", serial);
-          temp_value = response;
-
-          auto str = temp_value.to_string(::taxon::option_json_mode);
-          session->ws_send(::poseidon::ws_opcode_TEXT, str);
-          break;
+        if(++ impl->connections.mut(username).rate_counter > rate_limit) {
+          session->ws_shut_down(user_ws_status_message_rate_limit);
+          return;
         }
 
-      case ::poseidon::easy_hws_pong:
-        {
-          const phcow_string username = do_get_username(impl, session);
-          if(username.empty())
-            return;
+        // Copy the handler, in case of fiber context switches.
+        User_Service::ws_handler_type handler;
+        impl->ws_handlers.find_and_copy(handler, opcode);
+        if(!handler) {
+          POSEIDON_LOG_WARN(("Unknown opcode `$1` from user `$2`"), opcode, username);
+          session->ws_shut_down(user_ws_status_unknown_opcode);
+          return;
+        }
 
+        // Call the user-defined handler to get response data.
+        ::taxon::V_object response;
+        try {
+          handler(fiber, username, response, request);
           impl->connections.mut(username).pong_time = steady_clock::now();
-          POSEIDON_LOG_TRACE(("PONG: username `$1`"), username);
-          break;
+        }
+        catch(exception& stdex) {
+          POSEIDON_LOG_ERROR(("Unhandled exception in `$1 $2`: $3"), opcode, request, stdex);
+          session->ws_shut_down(::poseidon::ws_status_unexpected_error);
+          return;
         }
 
-      case ::poseidon::easy_hws_close:
-        {
-          const phcow_string username = do_get_username(impl, session);
-          if(username.empty())
-            return;
-
-          User_Connection uconn;
-          impl->connections.find_and_erase(uconn, username);
-
-          if(uconn.current_roid != 0) {
-            // Notify the logic server that the client has disconnected. If the
-            // role has been offline for too long, they will be logged out.
-            ::taxon::V_object tx_args;
-            tx_args.try_emplace(&"roid", uconn.current_roid);
-
-            auto srv_q = new_sh<Service_Future>(uconn.current_logic_srv, &"logic/role/disconnect", tx_args);
-            service.launch(srv_q);
-            fiber.yield(srv_q);
-          }
-
-          // Update logout time.
-          static constexpr char update_user_logout_time[] =
-              R"!!!(
-                UPDATE `user`
-                  SET `logout_time` = ?
-                  WHERE `username` = ?
-              )!!!";
-
-          cow_vector<::poseidon::MySQL_Value> sql_args;
-          sql_args.emplace_back(system_clock::now());
-          sql_args.emplace_back(username.rdstr());
-
-          auto task2 = new_sh<::poseidon::MySQL_Query_Future>(::poseidon::mysql_connector,
-                                      ::poseidon::mysql_connector.allocate_tertiary_connection(),
-                                      &update_user_logout_time, sql_args);
-          ::poseidon::task_scheduler.launch(task2);
-          fiber.yield(task2);
-
-          POSEIDON_LOG_INFO(("`$1` disconnected from `$2`"), username, session->remote_address());
+        if(serial.is_null())
           break;
+
+        // The client expects a response, so send it.
+        response.try_emplace(&"%serial", serial);
+        temp_value = response;
+
+        auto str = temp_value.to_string(::taxon::option_json_mode);
+        session->ws_send(::poseidon::ws_opcode_TEXT, str);
+        break;
+      }
+
+      case ::poseidon::easy_hws_pong: {
+        const phcow_string username = do_get_username(impl, session);
+        if(username.empty())
+          return;
+
+        impl->connections.mut(username).pong_time = steady_clock::now();
+        POSEIDON_LOG_TRACE(("PONG: username `$1`"), username);
+        break;
+      }
+
+      case ::poseidon::easy_hws_close: {
+        const phcow_string username = do_get_username(impl, session);
+        if(username.empty())
+          return;
+
+        User_Connection uconn;
+        impl->connections.find_and_erase(uconn, username);
+
+        if(uconn.current_roid != 0) {
+          // Notify the logic server that the client has disconnected. If the
+          // role has been offline for too long, they will be logged out.
+          ::taxon::V_object tx_args;
+          tx_args.try_emplace(&"roid", uconn.current_roid);
+
+          auto srv_q = new_sh<Service_Future>(uconn.current_logic_srv, &"logic/role/disconnect", tx_args);
+          service.launch(srv_q);
+          fiber.yield(srv_q);
         }
+
+        // Update logout time.
+        static constexpr char update_user_logout_time[] =
+            R"!!!(
+              UPDATE `user`
+                SET `logout_time` = ?
+                WHERE `username` = ?
+            )!!!";
+
+        cow_vector<::poseidon::MySQL_Value> sql_args;
+        sql_args.emplace_back(system_clock::now());
+        sql_args.emplace_back(username.rdstr());
+
+        auto task2 = new_sh<::poseidon::MySQL_Query_Future>(::poseidon::mysql_connector,
+                                    ::poseidon::mysql_connector.allocate_tertiary_connection(),
+                                    &update_user_logout_time, sql_args);
+        ::poseidon::task_scheduler.launch(task2);
+        fiber.yield(task2);
+
+        POSEIDON_LOG_INFO(("`$1` disconnected from `$2`"), username, session->remote_address());
+        break;
+      }
 
       case ::poseidon::easy_hws_get:
-      case ::poseidon::easy_hws_head:
-        {
-          ::poseidon::HTTP_Method req_method = (event == ::poseidon::easy_hws_get)
-                          ? ::poseidon::http_method_GET : ::poseidon::http_method_HEAD;
+      case ::poseidon::easy_hws_head: {
+        ::poseidon::HTTP_Method req_method = (event == ::poseidon::easy_hws_get)
+                        ? ::poseidon::http_method_GET : ::poseidon::http_method_HEAD;
 
-          ::poseidon::Network_Reference uri;
-          POSEIDON_CHECK(::poseidon::parse_network_reference(uri, data) == data.size());
-          phcow_string path = ::poseidon::decode_and_canonicalize_uri_path(uri.path);
+        ::poseidon::Network_Reference uri;
+        POSEIDON_CHECK(::poseidon::parse_network_reference(uri, data) == data.size());
+        phcow_string path = ::poseidon::decode_and_canonicalize_uri_path(uri.path);
 
-          // Copy the handler, in case of fiber context switches.
-          User_Service::http_handler_type handler;
-          impl->http_handlers.find_and_copy(handler, path);
-          if(!handler) {
-            session->http_shut_down(::poseidon::http_status_not_found);
-            return;
-          }
-
-          // Call the user-defined handler to get response data.
-          cow_string response_content_type;
-          cow_string response_payload;
-          try {
-            handler(fiber, response_content_type, response_payload, cow_string(uri.query));
-          }
-          catch(exception& stdex) {
-            POSEIDON_LOG_ERROR(("Unhandled exception in `$1 $2`: $3"), path, uri.query, stdex);
-            session->http_shut_down(::poseidon::http_status_bad_request);
-            return;
-          }
-
-          // Ensure there's `Content-Type`.
-          if(response_content_type.empty() && !response_payload.empty())
-            response_content_type = &"application/octet-stream";
-
-          // Make an HTTP response.
-          ::poseidon::HTTP_Response_Headers resp;
-          resp.status = ::poseidon::http_status_ok;
-          resp.headers.emplace_back(&"Cache-Control", &"no-cache");
-          resp.headers.emplace_back(&"Content-Type", response_content_type);
-          session->http_response(req_method, resp, response_payload);
-          break;
+        // Copy the handler, in case of fiber context switches.
+        User_Service::http_handler_type handler;
+        impl->http_handlers.find_and_copy(handler, path);
+        if(!handler) {
+          session->http_shut_down(::poseidon::http_status_not_found);
+          return;
         }
+
+        // Call the user-defined handler to get response data.
+        cow_string response_content_type;
+        cow_string response_payload;
+        try {
+          handler(fiber, response_content_type, response_payload, cow_string(uri.query));
+        }
+        catch(exception& stdex) {
+          POSEIDON_LOG_ERROR(("Unhandled exception in `$1 $2`: $3"), path, uri.query, stdex);
+          session->http_shut_down(::poseidon::http_status_bad_request);
+          return;
+        }
+
+        // Ensure there's `Content-Type`.
+        if(response_content_type.empty() && !response_payload.empty())
+          response_content_type = &"application/octet-stream";
+
+        // Make an HTTP response.
+        ::poseidon::HTTP_Response_Headers resp;
+        resp.status = ::poseidon::http_status_ok;
+        resp.headers.emplace_back(&"Cache-Control", &"no-cache");
+        resp.headers.emplace_back(&"Content-Type", response_content_type);
+        session->http_response(req_method, resp, response_payload);
+        break;
       }
+    }
   }
 
 void

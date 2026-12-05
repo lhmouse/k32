@@ -25,15 +25,18 @@ struct Service_Response
     ~Service_Response();
 
     static const Service_Response null;
-    explicit operator bool()
-      const noexcept { return this->complete;  }
+
+    explicit operator
+    bool() const noexcept
+      {
+        return this->complete;
+      }
 
     void
     parse_from_string(const cow_string& str);
 
     cow_string
-    serialize_to_string()
-      const;
+    serialize_to_string() const;
   };
 
 }  // namespace k32

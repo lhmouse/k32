@@ -117,8 +117,7 @@ struct Local_Request_Fiber final : ::poseidon::Abstract_Fiber
 
     virtual
     void
-    do_on_abstract_fiber_execute()
-      override
+    do_on_abstract_fiber_execute() override
       {
         const auto impl = this->m_weak_impl.lock();
         if(!impl)
@@ -152,77 +151,74 @@ do_client_ws_callback(const shptr<Implementation>& impl,
       ::poseidon::Abstract_Fiber& /*fiber*/,
       ::poseidon::Easy_WS_Event event, linear_buffer&& data)
   {
-    switch(event)
-      {
+    switch(event) {
       case ::poseidon::easy_ws_open:
         POSEIDON_LOG_INFO(("Connected to service `$1`: $2"), session->remote_address(), data);
         break;
 
       case ::poseidon::easy_ws_text:
-      case ::poseidon::easy_ws_binary:
-        {
-          if(session->socket_user_data().is_null())
-            return;
+      case ::poseidon::easy_ws_binary: {
+        if(session->socket_user_data().is_null())
+          return;
 
-          ::taxon::Value temp_value;
-          POSEIDON_CHECK(temp_value.parse(data.data(), data.size()));
-          ::taxon::V_object response = temp_value.as_object();
-          temp_value.clear();
+        ::taxon::Value temp_value;
+        POSEIDON_CHECK(temp_value.parse(data.data(), data.size()));
+        ::taxon::V_object response = temp_value.as_object();
+        temp_value.clear();
 
-          ::poseidon::UUID request_uuid;
-          if(auto ptr = response.ptr(&"@uuid"))
-            request_uuid = ::poseidon::UUID(ptr->as_string());
+        ::poseidon::UUID request_uuid;
+        if(auto ptr = response.ptr(&"@uuid"))
+          request_uuid = ::poseidon::UUID(ptr->as_string());
 
-          cow_string error;
-          if(auto ptr = response.ptr(&"@error"))
-            error = ptr->as_string();
+        cow_string error;
+        if(auto ptr = response.ptr(&"@error"))
+          error = ptr->as_string();
 
-          // Set the request future.
-          Remote_Service_Connection_Record conn;
-          ::poseidon::UUID remote_service_uuid(session->socket_user_data().as_string());
-          impl->remote_connections.find_and_copy(conn, remote_service_uuid);
+        // Set the request future.
+        Remote_Service_Connection_Record conn;
+        ::poseidon::UUID remote_service_uuid(session->socket_user_data().as_string());
+        impl->remote_connections.find_and_copy(conn, remote_service_uuid);
 
-          for(const auto& r : conn.weak_futures)
-            if(r.second == request_uuid) {
-              do_set_response(r.first, request_uuid, response, error);
-              break;
-            }
+        for(const auto& r : conn.weak_futures)
+          if(r.second == request_uuid) {
+            do_set_response(r.first, request_uuid, response, error);
+            break;
+          }
 
-          POSEIDON_LOG_TRACE(("Received response: request_uuid `$1`"), request_uuid);
-          break;
-        }
+        POSEIDON_LOG_TRACE(("Received response: request_uuid `$1`"), request_uuid);
+        break;
+      }
 
       case ::poseidon::easy_ws_pong:
         break;
 
-      case ::poseidon::easy_ws_close:
-        {
-          if(session->socket_user_data().is_null())
-            return;
+      case ::poseidon::easy_ws_close: {
+        if(session->socket_user_data().is_null())
+          return;
 
-          Remote_Service_Connection_Record conn;
-          ::poseidon::UUID remote_service_uuid(session->socket_user_data().as_string());
-          impl->remote_connections.find_and_erase(conn, remote_service_uuid);
+        Remote_Service_Connection_Record conn;
+        ::poseidon::UUID remote_service_uuid(session->socket_user_data().as_string());
+        impl->remote_connections.find_and_erase(conn, remote_service_uuid);
 
-          for(const auto& r : conn.weak_futures)
-            if(auto req = r.first.lock()) {
-              bool all_received = true;
-              for(auto p = req->mf_responses().mut_begin();  p != req->mf_responses().end();  ++p)
-                if(p->service_uuid != remote_service_uuid)
-                  all_received &= p->complete;
-                else {
-                  POSEIDON_LOG_ERROR(("Connection to service `$1` has been lost"), remote_service_uuid);
-                  p->error = &"Connection lost";
-                  p->complete = true;
-                }
+        for(const auto& r : conn.weak_futures)
+          if(auto req = r.first.lock()) {
+            bool all_received = true;
+            for(auto p = req->mf_responses().mut_begin();  p != req->mf_responses().end();  ++p)
+              if(p->service_uuid != remote_service_uuid)
+                all_received &= p->complete;
+              else {
+                POSEIDON_LOG_ERROR(("Connection to service `$1` has been lost"), remote_service_uuid);
+                p->error = &"Connection lost";
+                p->complete = true;
+              }
 
-              if(all_received)
-                req->mf_abstract_future_complete();
-            }
+            if(all_received)
+              req->mf_abstract_future_complete();
+          }
 
-          POSEIDON_LOG_INFO(("Disconnected from `$1`: $2"), session->remote_address(), data);
-          break;
-        }
+        POSEIDON_LOG_INFO(("Disconnected from `$1`: $2"), session->remote_address(), data);
+        break;
+      }
     }
   }
 
@@ -244,8 +240,7 @@ struct Remote_Response_Task final : ::poseidon::Abstract_Task
 
     virtual
     void
-    do_on_abstract_task_execute()
-      override
+    do_on_abstract_task_execute() override
       {
         const auto session = this->m_weak_session.lock();
         if(!session)
@@ -292,8 +287,7 @@ struct Remote_Request_Fiber final : ::poseidon::Abstract_Fiber
 
     virtual
     void
-    do_on_abstract_fiber_execute()
-      override
+    do_on_abstract_fiber_execute() override
       {
         const auto impl = this->m_weak_impl.lock();
         if(!impl)
@@ -447,8 +441,7 @@ struct Remote_Request_Task final : ::poseidon::Abstract_Task
 
     virtual
     void
-    do_on_abstract_task_execute()
-      override
+    do_on_abstract_task_execute() override
       {
         const auto session = this->m_weak_session.lock();
         if(!session)
@@ -667,8 +660,7 @@ set_handler(const phcow_string& opcode, const handler_type& handler)
 
 bool
 Service::
-remove_handler(const phcow_string& opcode)
-  noexcept
+remove_handler(const phcow_string& opcode) noexcept
   {
     if(!this->m_impl)
       return false;
@@ -678,8 +670,7 @@ remove_handler(const phcow_string& opcode)
 
 const ::poseidon::UUID&
 Service::
-service_uuid()
-  const noexcept
+service_uuid() const noexcept
   {
     if(!this->m_impl)
       return ::poseidon::UUID::min();
@@ -689,8 +680,7 @@ service_uuid()
 
 int
 Service::
-service_index()
-  const noexcept
+service_index() const noexcept
   {
     if(!this->m_impl)
       return 0;
@@ -700,8 +690,7 @@ service_index()
 
 const cow_string&
 Service::
-application_name()
-  const noexcept
+application_name() const noexcept
   {
     if(!this->m_impl)
       return ::poseidon::empty_cow_string;
@@ -711,8 +700,7 @@ application_name()
 
 int
 Service::
-zone_id()
-  const noexcept
+zone_id() const noexcept
   {
     if(!this->m_impl)
       return 0;
@@ -722,8 +710,7 @@ zone_id()
 
 system_time
 Service::
-zone_start_time()
-  const noexcept
+zone_start_time() const noexcept
   {
     if(!this->m_impl)
       return system_time();
@@ -733,8 +720,7 @@ zone_start_time()
 
 const cow_string&
 Service::
-service_type()
-  const noexcept
+service_type() const noexcept
   {
     if(!this->m_impl)
       return ::poseidon::empty_cow_string;
@@ -744,8 +730,7 @@ service_type()
 
 const cow_uuid_dictionary<Service_Record>&
 Service::
-all_service_records()
-  const noexcept
+all_service_records() const noexcept
   {
     if(!this->m_impl)
       return empty_service_record_map;
@@ -755,8 +740,7 @@ all_service_records()
 
 const Service_Record&
 Service::
-find_service_record_opt(const ::poseidon::UUID& remote_service_uuid)
-  const noexcept
+find_service_record_opt(const ::poseidon::UUID& remote_service_uuid) const noexcept
   {
     if(!this->m_impl)
       return Service_Record::null;

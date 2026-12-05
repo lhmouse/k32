@@ -73,8 +73,7 @@ Virtual_Clock::
 
 ::time_t
 Virtual_Clock::
-get_time_t()
-  const noexcept
+get_time_t() const noexcept
   {
     if(!this->m_impl)
       return 0;
@@ -85,8 +84,7 @@ get_time_t()
 
 double
 Virtual_Clock::
-get_double_time_t()
-  const noexcept
+get_double_time_t() const noexcept
   {
     if(!this->m_impl)
       return 0;
@@ -97,8 +95,7 @@ get_double_time_t()
 
 system_time
 Virtual_Clock::
-get_system_time()
-  const noexcept
+get_system_time() const noexcept
   {
     if(!this->m_impl)
       return system_time();
@@ -109,8 +106,7 @@ get_system_time()
 
 Clock_Fields
 Virtual_Clock::
-get_system_time_fields()
-  const noexcept
+get_system_time_fields() const noexcept
   {
     if(!this->m_impl)
       return Clock_Fields();

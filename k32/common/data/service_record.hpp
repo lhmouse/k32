@@ -30,15 +30,18 @@ struct Service_Record
     ~Service_Record();
 
     static const Service_Record null;
-    explicit operator bool()
-      const noexcept { return !this->service_uuid.is_nil();  }
+
+    explicit operator
+    bool() const noexcept
+      {
+        return !this->service_uuid.is_nil();
+      }
 
     void
     parse_from_string(const cow_string& str);
 
     cow_string
-    serialize_to_string()
-      const;
+    serialize_to_string() const;
   };
 
 }  // namespace k32

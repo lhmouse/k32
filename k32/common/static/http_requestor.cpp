@@ -74,8 +74,7 @@ do_http_callback(const shptr<Implementation>& impl,
       ::poseidon::Abstract_Fiber& /*fiber*/, ::poseidon::Easy_HTTP_Event event,
       ::poseidon::HTTP_Response_Headers&& ht_resp, linear_buffer&& data)
   {
-    switch(event)
-      {
+    switch(event) {
       case ::poseidon::easy_http_open:
         POSEIDON_LOG_INFO(("Connected to `http://$1`"), session->http_default_host());
         break;
@@ -88,7 +87,7 @@ do_http_callback(const shptr<Implementation>& impl,
         do_remove_connection(impl, session->http_default_host());
         POSEIDON_LOG_INFO(("Disconnected from `http://$1`"), session->http_default_host());
         break;
-      }
+    }
   }
 
 void
@@ -97,8 +96,7 @@ do_https_callback(const shptr<Implementation>& impl,
       ::poseidon::Abstract_Fiber& /*fiber*/, ::poseidon::Easy_HTTP_Event event,
       ::poseidon::HTTP_Response_Headers&& ht_resp, linear_buffer&& data)
   {
-    switch(event)
-      {
+    switch(event) {
       case ::poseidon::easy_http_open:
         POSEIDON_LOG_INFO(("Connected to `https://$1`"), session->https_default_host());
         break;
@@ -111,7 +109,7 @@ do_https_callback(const shptr<Implementation>& impl,
         do_remove_connection(impl, session->https_default_host());
         POSEIDON_LOG_INFO(("Disconnected from `https://$1`"), session->https_default_host());
         break;
-      }
+    }
   }
 
 }  // namespace

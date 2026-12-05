@@ -28,15 +28,18 @@ struct User_Record
     ~User_Record();
 
     static const User_Record null;
-    explicit operator bool()
-      const noexcept { return !this->username.empty();  }
+
+    explicit operator
+    bool() const noexcept
+      {
+        return !this->username.empty();
+      }
 
     void
     parse_from_string(const cow_string& str);
 
     cow_string
-    serialize_to_string()
-      const;
+    serialize_to_string() const;
   };
 
 }  // namespace k32

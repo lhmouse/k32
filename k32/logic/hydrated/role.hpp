@@ -33,29 +33,25 @@ class Role
 
     // These fields are read-only.
     int64_t
-    roid()
-      const noexcept
+    roid() const noexcept
       {
         return this->m_roid;
       }
 
     const phcow_string&
-    username()
-      const noexcept
+    username() const noexcept
       {
         return this->m_username;
       }
 
     const cow_string&
-    nickname()
-      const noexcept
+    nickname() const noexcept
       {
         return this->m_nickname;
       }
 
     const ::poseidon::UUID&
-    agent_service_uuid()
-      const noexcept
+    agent_service_uuid() const noexcept
       {
         return this->m_agent_srv;
       }

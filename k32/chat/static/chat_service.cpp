@@ -311,8 +311,7 @@ Chat_Service::
 
 const cow_dictionary<Chat_Thread>&
 Chat_Service::
-all_chat_threads()
-  const noexcept
+all_chat_threads() const noexcept
   {
     if(!this->m_impl)
       return empty_chat_thread_map;
@@ -322,8 +321,7 @@ all_chat_threads()
 
 const Chat_Thread&
 Chat_Service::
-find_chat_thread_opt(const phcow_string& thread_key)
-  const noexcept
+find_chat_thread_opt(const phcow_string& thread_key) const noexcept
   {
     if(!this->m_impl)
       return Chat_Thread::null;

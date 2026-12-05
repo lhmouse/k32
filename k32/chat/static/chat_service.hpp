@@ -24,13 +24,11 @@ class Chat_Service
 
     // Gets all chat threads of this zone.
     const cow_dictionary<Chat_Thread>&
-    all_chat_threads()
-      const noexcept;
+    all_chat_threads() const noexcept;
 
     // Gets a single chat thread.
     const Chat_Thread&
-    find_chat_thread_opt(const phcow_string& thread_key)
-      const noexcept;
+    find_chat_thread_opt(const phcow_string& thread_key) const noexcept;
 
     // Reloads configuration.
     void

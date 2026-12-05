@@ -23,15 +23,18 @@ struct Chat_Thread
     ~Chat_Thread();
 
     static const Chat_Thread null;
-    explicit operator bool()
-      const noexcept { return !this->thread_key.empty();  }
+
+    explicit operator
+    bool() const noexcept
+      {
+        return !this->thread_key.empty();
+      }
 
     void
     parse_from_string(const cow_string& str);
 
     cow_string
-    serialize_to_string()
-      const;
+    serialize_to_string() const;
   };
 
 }  // namespace k32
