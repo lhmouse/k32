@@ -77,13 +77,13 @@ do_get_username(const shptr<Implementation>& impl, const shptr<::poseidon::WS_Se
 ::poseidon::UUID
 do_find_my_monitor()
   {
-    ::poseidon::UUID monitor_service_uuid = ::poseidon::UUID::max();
+    ::poseidon::UUID monitor_service_uuid = ::poseidon::uuid_max;
     for(const auto& r : service.all_service_records())
       if((r.second.zone_id == service.zone_id()) && (r.second.service_type == "monitor")
             && (r.first <= monitor_service_uuid))
         monitor_service_uuid = r.first;
 
-    if(monitor_service_uuid == ::poseidon::UUID::max())
+    if(monitor_service_uuid == ::poseidon::uuid_max)
       POSEIDON_THROW(("No monitor service online"));
 
     return monitor_service_uuid;
@@ -157,14 +157,14 @@ do_role_login_common(const shptr<Implementation>& impl,
       do_role_logout_common(impl, fiber, username);
 
     // Select a logic server with lowest load factor.
-    ::poseidon::UUID logic_service_uuid = ::poseidon::UUID::max();
+    ::poseidon::UUID logic_service_uuid = ::poseidon::uuid_max;
     double load_factor = HUGE_VAL;
     for(const auto& r : service.all_service_records())
       if((r.second.zone_id == service.zone_id()) && (r.second.service_type == "logic")
             && (r.second.load_factor <= load_factor))
         logic_service_uuid = r.first;
 
-    if(logic_service_uuid == ::poseidon::UUID::max())
+    if(logic_service_uuid == ::poseidon::uuid_max)
       POSEIDON_THROW(("No logic service online"));
 
     // Lock the connection.
@@ -543,7 +543,7 @@ do_server_hws_callback(const shptr<Implementation>& impl,
       case ::poseidon::easy_hws_get:
       case ::poseidon::easy_hws_head: {
         ::poseidon::HTTP_Method req_method = (event == ::poseidon::easy_hws_get)
-                        ? ::poseidon::http_method_GET : ::poseidon::http_method_HEAD;
+              ? ::poseidon::http_method_GET : ::poseidon::http_method_HEAD;
 
         ::poseidon::Network_Reference uri;
         POSEIDON_CHECK(::poseidon::parse_network_reference(uri, data) == data.size());
@@ -553,7 +553,7 @@ do_server_hws_callback(const shptr<Implementation>& impl,
         User_Service::http_handler_type handler;
         impl->http_handlers.find_and_copy(handler, path);
         if(!handler) {
-          session->http_shut_down(::poseidon::http_status_not_found);
+          session->http_shut_down(req_method, ::poseidon::http_status_not_found);
           return;
         }
 
@@ -565,7 +565,7 @@ do_server_hws_callback(const shptr<Implementation>& impl,
         }
         catch(exception& stdex) {
           POSEIDON_LOG_ERROR(("Unhandled exception in `$1 $2`: $3"), path, uri.query, stdex);
-          session->http_shut_down(::poseidon::http_status_bad_request);
+          session->http_shut_down(req_method, ::poseidon::http_status_bad_request);
           return;
         }
 

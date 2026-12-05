@@ -673,7 +673,7 @@ Service::
 service_uuid() const noexcept
   {
     if(!this->m_impl)
-      return ::poseidon::UUID::min();
+      return ::poseidon::uuid_min;
 
     return this->m_impl->service_uuid;
   }
@@ -798,7 +798,7 @@ reload(const ::poseidon::Config_File& conf_file, const cow_string& service_type)
 
     // Set up constants.
     if(this->m_impl->service_uuid.is_nil())
-      this->m_impl->service_uuid = ::poseidon::UUID::random_v7();
+      this->m_impl->service_uuid = ::poseidon::random_uuid_v7();
 
     if(this->m_impl->appointment.index() == -1)
       this->m_impl->appointment.enroll(sformat("$1/$2.lock", lock_directory, service_type));
@@ -822,7 +822,7 @@ launch(const shptr<Service_Future>& req)
     bool all_received = true;
     for(size_t k = 0;  k != req->mf_responses().size();  ++k) {
       auto& resp = req->mf_responses().mut(k);
-      resp.request_uuid = ::poseidon::UUID::random_v7();
+      resp.request_uuid = ::poseidon::random_uuid_v7();
 
       if(resp.service_uuid == this->m_impl->service_uuid) {
         // This is myself, so there's no need to send it over network.
