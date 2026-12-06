@@ -258,9 +258,9 @@ do_welcome_client(const shptr<Implementation>& impl, ::poseidon::Abstract_Fiber&
 
 void
 do_server_hws_callback(const shptr<Implementation>& impl,
-      const shptr<::poseidon::WS_Server_Session>& session,
-      ::poseidon::Abstract_Fiber& fiber,
-      ::poseidon::Easy_HWS_Event event, linear_buffer&& data)
+      const shptr<::poseidon::WS_Server_Session>& session, ::poseidon::Abstract_Fiber& fiber,
+      ::poseidon::Easy_HWS_Event event, ::poseidon::HTTP_Request_Headers&& http_req,
+      linear_buffer&& data)
   {
     switch(event) {
       case ::poseidon::easy_hws_open: {
@@ -540,11 +540,7 @@ do_server_hws_callback(const shptr<Implementation>& impl,
         break;
       }
 
-      case ::poseidon::easy_hws_get:
-      case ::poseidon::easy_hws_head: {
-        ::poseidon::HTTP_Method req_method = (event == ::poseidon::easy_hws_get)
-              ? ::poseidon::http_method_GET : ::poseidon::http_method_HEAD;
-
+      case ::poseidon::easy_hws_http: {
         ::poseidon::Network_Reference uri;
         POSEIDON_CHECK(::poseidon::parse_network_reference(uri, data) == data.size());
         phcow_string path = ::poseidon::decode_and_canonicalize_uri_path(uri.path);
@@ -553,7 +549,7 @@ do_server_hws_callback(const shptr<Implementation>& impl,
         User_Service::http_handler_type handler;
         impl->http_handlers.find_and_copy(handler, path);
         if(!handler) {
-          session->http_shut_down(req_method, ::poseidon::http_status_not_found);
+          session->http_shut_down(http_req.method, ::poseidon::http_status_not_found);
           return;
         }
 
@@ -565,7 +561,7 @@ do_server_hws_callback(const shptr<Implementation>& impl,
         }
         catch(exception& stdex) {
           POSEIDON_LOG_ERROR(("Unhandled exception in `$1 $2`: $3"), path, uri.query, stdex);
-          session->http_shut_down(req_method, ::poseidon::http_status_bad_request);
+          session->http_shut_down(http_req.method, ::poseidon::http_status_bad_request);
           return;
         }
 
@@ -578,7 +574,7 @@ do_server_hws_callback(const shptr<Implementation>& impl,
         resp.status = ::poseidon::http_status_ok;
         resp.headers.emplace_back(&"Cache-Control", &"no-cache");
         resp.headers.emplace_back(&"Content-Type", response_content_type);
-        session->http_response(req_method, resp, response_payload);
+        session->http_response(http_req.method, resp, response_payload);
         break;
       }
     }

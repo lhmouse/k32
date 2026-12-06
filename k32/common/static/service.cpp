@@ -147,8 +147,7 @@ struct Local_Request_Fiber final : ::poseidon::Abstract_Fiber
 
 void
 do_client_ws_callback(const shptr<Implementation>& impl,
-      const shptr<::poseidon::WS_Client_Session>& session,
-      ::poseidon::Abstract_Fiber& /*fiber*/,
+      const shptr<::poseidon::WS_Client_Session>& session, ::poseidon::Abstract_Fiber& /*fiber*/,
       ::poseidon::Easy_WS_Event event, linear_buffer&& data)
   {
     switch(event) {
