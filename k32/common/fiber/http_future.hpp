@@ -17,7 +17,7 @@ class HTTP_Future
     cow_string m_req_content_type;
     cow_string m_req_payload;
 
-    uint32_t m_resp_status_code;
+    ::poseidon::HTTP_Status m_resp_status_code;
     cow_string m_resp_content_type;
     cow_string m_resp_payload;
 
@@ -34,7 +34,7 @@ class HTTP_Future
 
   public:
 #ifdef K32_FRIENDS_C84621A4_4E68_11F0_BA96_5254005015D2_
-    uint32_t& mf_resp_status_code() { return this->m_resp_status_code;  }
+    ::poseidon::HTTP_Status& mf_resp_status_code() { return this->m_resp_status_code;  }
     cow_string& mf_resp_content_type() { return this->m_resp_content_type;  }
     cow_string& mf_resp_payload() { return this->m_resp_payload;  }
     void mf_abstract_future_complete() { this->do_abstract_future_initialize_once();  }
@@ -69,7 +69,7 @@ class HTTP_Future
     // Gets the status code of the response message. If the connection is closed
     // without a response, zero is returned. If `successful()` yields `false`,
     // an exception is thrown, and there is no effect.
-    uint32_t
+    ::poseidon::HTTP_Status
     response_status_code() const
       {
         this->check_success();

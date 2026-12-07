@@ -12,8 +12,7 @@ namespace {
 
 struct Connection_to_Host
   {
-    wkptr<::poseidon::HTTP_Client_Session> weak_http_session;
-    wkptr<::poseidon::HTTPS_Client_Session> weak_https_session;
+    wkptr<::poseidon::Abstract_Socket> weak_session;
     ::std::deque<wkptr<HTTP_Future>> request_queue;
   };
 
@@ -21,17 +20,17 @@ struct Implementation
   {
     ::poseidon::Easy_HTTP_Client http_client;
     ::poseidon::Easy_HTTPS_Client https_client;
-    cow_dictionary<Connection_to_Host> connections_by_host;
+    cow_dictionary<Connection_to_Host> connections_by_scheme_host;
   };
 
 void
-do_set_single_response(const shptr<Implementation>& impl, const cow_string& default_host,
+do_set_single_response(const shptr<Implementation>& impl, const cow_string& scheme_host,
       ::poseidon::HTTP_Response_Headers&& http_resp, linear_buffer&& data)
   {
     if(http_resp.status <= 199)
       return;
 
-    auto& conn = impl->connections_by_host.open(default_host);
+    auto& conn = impl->connections_by_scheme_host.open(scheme_host);
     if(conn.request_queue.empty())
       return;
 
@@ -51,10 +50,10 @@ do_set_single_response(const shptr<Implementation>& impl, const cow_string& defa
   }
 
 void
-do_remove_connection(const shptr<Implementation>& impl, const cow_string& default_host)
+do_remove_connection(const shptr<Implementation>& impl, const cow_string& scheme_host)
   {
     Connection_to_Host conn;
-    impl->connections_by_host.find_and_erase(conn, default_host);
+    impl->connections_by_scheme_host.find_and_erase(conn, scheme_host);
 
     while(!conn.request_queue.empty()) {
       auto req = conn.request_queue.front().lock();
@@ -63,15 +62,15 @@ do_remove_connection(const shptr<Implementation>& impl, const cow_string& defaul
       if(!req)
         continue;
 
-      req->mf_resp_status_code() = 0;
+      req->mf_resp_status_code() = ::poseidon::http_status_null;
       req->mf_abstract_future_complete();
     }
   }
 
 void
 do_http_callback(const shptr<Implementation>& impl,
-      const shptr<::poseidon::HTTP_Client_Session>& session, ::poseidon::Abstract_Fiber& /*fiber*/,
-      ::poseidon::Easy_HTTP_Client::Event_Type event,
+      const shptr<::poseidon::HTTP_Client_Session>& session,
+      ::poseidon::Abstract_Fiber& /*fiber*/, ::poseidon::Easy_HTTP_Client::Event_Type event,
       ::poseidon::HTTP_Response_Headers&& http_resp, linear_buffer&& data)
   {
     switch(event) {
@@ -80,11 +79,11 @@ do_http_callback(const shptr<Implementation>& impl,
         break;
 
       case ::poseidon::Easy_HTTP_Client::event_response:
-        do_set_single_response(impl, session->http_default_host(), move(http_resp), move(data));
+        do_set_single_response(impl, "http://" + session->http_default_host(), move(http_resp), move(data));
         break;
 
       case ::poseidon::Easy_HTTP_Client::event_close:
-        do_remove_connection(impl, session->http_default_host());
+        do_remove_connection(impl, "http://" + session->http_default_host());
         POSEIDON_LOG_INFO(("Disconnected from `http://$1`"), session->http_default_host());
         break;
     }
@@ -92,8 +91,8 @@ do_http_callback(const shptr<Implementation>& impl,
 
 void
 do_https_callback(const shptr<Implementation>& impl,
-      const shptr<::poseidon::HTTPS_Client_Session>& session, ::poseidon::Abstract_Fiber& /*fiber*/,
-      ::poseidon::Easy_HTTPS_Client::Event_Type event,
+      const shptr<::poseidon::HTTPS_Client_Session>& session,
+      ::poseidon::Abstract_Fiber& /*fiber*/, ::poseidon::Easy_HTTPS_Client::Event_Type event,
       ::poseidon::HTTP_Response_Headers&& http_resp, linear_buffer&& data)
   {
     switch(event) {
@@ -102,11 +101,11 @@ do_https_callback(const shptr<Implementation>& impl,
         break;
 
       case ::poseidon::Easy_HTTPS_Client::event_response:
-        do_set_single_response(impl, session->https_default_host(), move(http_resp), move(data));
+        do_set_single_response(impl, "https://" + session->https_default_host(), move(http_resp), move(data));
         break;
 
       case ::poseidon::Easy_HTTPS_Client::event_close:
-        do_remove_connection(impl, session->https_default_host());
+        do_remove_connection(impl, "https://" + session->https_default_host());
         POSEIDON_LOG_INFO(("Disconnected from `https://$1`"), session->https_default_host());
         break;
     }
@@ -180,39 +179,37 @@ enqueue_weak(const shptr<HTTP_Future>& req)
         http_req.headers.emplace_back(&"Content-Type", req->request_content_type());
     }
 
-    // Allocate a connection. `host` shall contain the authority only, without
-    // any path or query, as `connect()` rejects them and the same string is
-    // reported by `http_default_host()` in callbacks.
-    shptr<::poseidon::HTTP_Client_Session> http_session;
-    shptr<::poseidon::HTTPS_Client_Session> https_session;
-
-    auto host = uri.substr(scheme_len, uri.find_of(scheme_len, "/?#") - scheme_len);
-    auto& conn = this->m_impl->connections_by_host.open(host);
+    // Allocate a connection. The key contains the scheme, so `http://host` and
+    // `https://host` are pipelined on different connections and queues, and
+    // each entry owns exactly one session.
+    auto scheme_host = uri.substr(0, uri.find_of(scheme_len, "/?#"));
+    auto& conn = this->m_impl->connections_by_scheme_host.open(scheme_host);
     if(is_plaintext) {
-      http_session = conn.weak_http_session.lock();
-      if(!http_session) {
-        http_session = this->m_impl->http_client.connect(host, bindw(this->m_impl, do_http_callback));
-        conn.weak_http_session = http_session;
-        POSEIDON_LOG_INFO(("Connecting to `http://$1`"), host);
+      auto session = dynamic_pointer_cast<::poseidon::HTTP_Client_Session>(conn.weak_session.lock());
+      if(!session) {
+        session = this->m_impl->http_client.connect(scheme_host.substr(scheme_len),
+                                                    bindw(this->m_impl, do_http_callback));
+        conn.weak_session = session;
+        POSEIDON_LOG_INFO(("Connecting to `$1`"), scheme_host);
       }
+
+      // Enqueue this request.
+      conn.request_queue.emplace_back(req);
+      session->http_request(http_req, req->request_payload());
     }
     else {
-      https_session = conn.weak_https_session.lock();
-      if(!https_session) {
-        https_session = this->m_impl->https_client.connect(host, bindw(this->m_impl, do_https_callback));
-        conn.weak_https_session = https_session;
-        POSEIDON_LOG_INFO(("Connecting to `https://$1`"), host);
+      auto session = dynamic_pointer_cast<::poseidon::HTTPS_Client_Session>(conn.weak_session.lock());
+      if(!session) {
+        session = this->m_impl->https_client.connect(scheme_host.substr(scheme_len),
+                                                     bindw(this->m_impl, do_https_callback));
+        conn.weak_session = session;
+        POSEIDON_LOG_INFO(("Connecting to `$1`"), scheme_host);
       }
+
+      // Enqueue this request.
+      conn.request_queue.emplace_back(req);
+      session->https_request(http_req, req->request_payload());
     }
-
-    // Add this future to the waiting list.
-    conn.request_queue.emplace_back(req);
-
-    // Send the request message.
-    if(http_session)
-      http_session->http_request(http_req, req->request_payload());
-    else
-      https_session->https_request(http_req, req->request_payload());
   }
 
 }  // namespace k32
