@@ -148,15 +148,15 @@ struct Local_Request_Fiber final : ::poseidon::Abstract_Fiber
 void
 do_client_ws_callback(const shptr<Implementation>& impl,
       const shptr<::poseidon::WS_Client_Session>& session, ::poseidon::Abstract_Fiber& /*fiber*/,
-      ::poseidon::Easy_WS_Event event, linear_buffer&& data)
+      ::poseidon::Easy_WS_Client::Event_Type event, linear_buffer&& data)
   {
     switch(event) {
-      case ::poseidon::easy_ws_open:
+      case ::poseidon::Easy_WS_Client::event_open:
         POSEIDON_LOG_INFO(("Connected to service `$1`: $2"), session->remote_address(), data);
         break;
 
-      case ::poseidon::easy_ws_text:
-      case ::poseidon::easy_ws_binary: {
+      case ::poseidon::Easy_WS_Client::event_text:
+      case ::poseidon::Easy_WS_Client::event_binary: {
         if(session->socket_user_data().is_null())
           return;
 
@@ -188,10 +188,10 @@ do_client_ws_callback(const shptr<Implementation>& impl,
         break;
       }
 
-      case ::poseidon::easy_ws_pong:
+      case ::poseidon::Easy_WS_Client::event_pong:
         break;
 
-      case ::poseidon::easy_ws_close: {
+      case ::poseidon::Easy_WS_Client::event_close: {
         if(session->socket_user_data().is_null())
           return;
 
@@ -256,8 +256,8 @@ struct Remote_Response_Task final : ::poseidon::Abstract_Task
 
 void
 do_send_remote_response(const shptr<::poseidon::WS_Server_Session>& session,
-      const ::poseidon::UUID& request_uuid,
-      const ::taxon::V_object& response, const cow_string& error)
+      const ::poseidon::UUID& request_uuid, const ::taxon::V_object& response,
+      const cow_string& error)
   {
     if(request_uuid.is_nil())
       return;
@@ -324,13 +324,12 @@ struct Remote_Request_Fiber final : ::poseidon::Abstract_Fiber
 
 void
 do_server_ws_callback(const shptr<Implementation>& impl,
-      const shptr<::poseidon::WS_Server_Session>& session,
-      ::poseidon::Abstract_Fiber& /*fiber*/,
-      ::poseidon::Easy_WS_Event event, linear_buffer&& data)
+      const shptr<::poseidon::WS_Server_Session>& session, ::poseidon::Abstract_Fiber& /*fiber*/,
+      ::poseidon::Easy_WS_Server::Event_Type event, linear_buffer&& data)
   {
     switch(event)
       {
-      case ::poseidon::easy_ws_open:
+      case ::poseidon::Easy_WS_Server::event_open:
         {
           ::poseidon::Network_Reference uri;
           POSEIDON_CHECK(::poseidon::parse_network_reference(uri, data) == data.size());
@@ -382,8 +381,8 @@ do_server_ws_callback(const shptr<Implementation>& impl,
           break;
         }
 
-      case ::poseidon::easy_ws_text:
-      case ::poseidon::easy_ws_binary:
+      case ::poseidon::Easy_WS_Server::event_text:
+      case ::poseidon::Easy_WS_Server::event_binary:
         {
           if(session->socket_user_data().is_null())
             return;
@@ -407,10 +406,10 @@ do_server_ws_callback(const shptr<Implementation>& impl,
           break;
         }
 
-      case ::poseidon::easy_ws_pong:
+      case ::poseidon::Easy_WS_Server::event_pong:
         break;
 
-      case ::poseidon::easy_ws_close:
+      case ::poseidon::Easy_WS_Server::event_close:
         {
           if(session->socket_user_data().is_null())
             return;

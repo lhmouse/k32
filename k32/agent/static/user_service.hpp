@@ -29,6 +29,7 @@ class User_Service
               ::poseidon::Abstract_Fiber& fiber,
               cow_string& response_content_type,  // output parameter
               cow_string& response_payload,  // output parameter
+              ::poseidon::HTTP_Method method,
               const cow_string& request_raw_query)>;
 
     // Adds a new HTTP handler for requests from users. If a new handler

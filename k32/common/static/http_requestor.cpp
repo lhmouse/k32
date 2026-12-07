@@ -26,9 +26,9 @@ struct Implementation
 
 void
 do_set_single_response(const shptr<Implementation>& impl, const cow_string& default_host,
-      ::poseidon::HTTP_Response_Headers&& ht_resp, linear_buffer&& data)
+      ::poseidon::HTTP_Response_Headers&& http_resp, linear_buffer&& data)
   {
-    if(ht_resp.status <= 199)
+    if(http_resp.status <= 199)
       return;
 
     auto& conn = impl->connections_by_host.open(default_host);
@@ -41,11 +41,11 @@ do_set_single_response(const shptr<Implementation>& impl, const cow_string& defa
     if(!req)
       return;
 
-    for(const auto& r : ht_resp.headers)
+    for(const auto& r : http_resp.headers)
       if(r.first == "Content-Type")
         req->mf_resp_content_type() = r.second.as_string();
 
-    req->mf_resp_status_code() = ht_resp.status;
+    req->mf_resp_status_code() = http_resp.status;
     req->mf_resp_payload().assign(data.begin(), data.end());
     req->mf_abstract_future_complete();
   }
@@ -70,20 +70,20 @@ do_remove_connection(const shptr<Implementation>& impl, const cow_string& defaul
 
 void
 do_http_callback(const shptr<Implementation>& impl,
-      const shptr<::poseidon::HTTP_Client_Session>& session,
-      ::poseidon::Abstract_Fiber& /*fiber*/, ::poseidon::Easy_HTTP_Event event,
-      ::poseidon::HTTP_Response_Headers&& ht_resp, linear_buffer&& data)
+      const shptr<::poseidon::HTTP_Client_Session>& session, ::poseidon::Abstract_Fiber& /*fiber*/,
+      ::poseidon::Easy_HTTP_Client::Event_Type event,
+      ::poseidon::HTTP_Response_Headers&& http_resp, linear_buffer&& data)
   {
     switch(event) {
-      case ::poseidon::easy_http_open:
+      case ::poseidon::Easy_HTTP_Client::event_open:
         POSEIDON_LOG_INFO(("Connected to `http://$1`"), session->http_default_host());
         break;
 
-      case ::poseidon::easy_http_message:
-        do_set_single_response(impl, session->http_default_host(), move(ht_resp), move(data));
+      case ::poseidon::Easy_HTTP_Client::event_response:
+        do_set_single_response(impl, session->http_default_host(), move(http_resp), move(data));
         break;
 
-      case ::poseidon::easy_http_close:
+      case ::poseidon::Easy_HTTP_Client::event_close:
         do_remove_connection(impl, session->http_default_host());
         POSEIDON_LOG_INFO(("Disconnected from `http://$1`"), session->http_default_host());
         break;
@@ -92,20 +92,20 @@ do_http_callback(const shptr<Implementation>& impl,
 
 void
 do_https_callback(const shptr<Implementation>& impl,
-      const shptr<::poseidon::HTTPS_Client_Session>& session,
-      ::poseidon::Abstract_Fiber& /*fiber*/, ::poseidon::Easy_HTTP_Event event,
-      ::poseidon::HTTP_Response_Headers&& ht_resp, linear_buffer&& data)
+      const shptr<::poseidon::HTTPS_Client_Session>& session, ::poseidon::Abstract_Fiber& /*fiber*/,
+      ::poseidon::Easy_HTTPS_Client::Event_Type event,
+      ::poseidon::HTTP_Response_Headers&& http_resp, linear_buffer&& data)
   {
     switch(event) {
-      case ::poseidon::easy_http_open:
+      case ::poseidon::Easy_HTTPS_Client::event_open:
         POSEIDON_LOG_INFO(("Connected to `https://$1`"), session->https_default_host());
         break;
 
-      case ::poseidon::easy_http_message:
-        do_set_single_response(impl, session->https_default_host(), move(ht_resp), move(data));
+      case ::poseidon::Easy_HTTPS_Client::event_response:
+        do_set_single_response(impl, session->https_default_host(), move(http_resp), move(data));
         break;
 
-      case ::poseidon::easy_http_close:
+      case ::poseidon::Easy_HTTPS_Client::event_close:
         do_remove_connection(impl, session->https_default_host());
         POSEIDON_LOG_INFO(("Disconnected from `https://$1`"), session->https_default_host());
         break;
@@ -137,46 +137,71 @@ enqueue_weak(const shptr<HTTP_Future>& req)
     if(!req)
       POSEIDON_THROW(("Null request pointer"));
 
-    uint32_t default_port = 0;
-    ::poseidon::chars_view uri_sv;
-    if(req->request_uri().starts_with("http://")) {
-      default_port = 80;
-      uri_sv = ::poseidon::chars_view(req->request_uri().data() + 7, req->request_uri().size() - 7);
+    // Determine the protocol.
+    const auto& uri = req->request_uri();
+    size_t scheme_len = 0;
+    bool is_plaintext = false;
+
+    if(uri.starts_with("http://")) {
+      scheme_len = 7;
+      is_plaintext = true;
     }
-    else if(req->request_uri().starts_with("https://")) {
-      default_port = 443;
-      uri_sv = ::poseidon::chars_view(req->request_uri().data() + 8, req->request_uri().size() - 8);
+    else if(uri.starts_with("https://")) {
+      scheme_len = 8;
+      is_plaintext = false;
     }
     else
-      POSEIDON_THROW(("Invalid HTTP request URI `$1`"), req->request_uri());
+      POSEIDON_THROW(("Invalid HTTP request URI `$1`"), uri);
 
-    ::poseidon::Network_Reference caddr;
-    if(::poseidon::parse_network_reference(caddr, uri_sv) != uri_sv.n)
-        POSEIDON_THROW(("Invalid HTTP request URI `$1`"), req->request_uri());
+    // Parse the part after the scheme. Note the return value is the number of
+    // characters consumed from `scheme_len`, not from the beginning.
+    ::poseidon::Network_Reference net_ref;
+    if(::poseidon::parse_network_reference(net_ref,
+            ::poseidon::snview(uri.data() + scheme_len, uri.size() - scheme_len))
+          != uri.size() - scheme_len)
+      POSEIDON_THROW(("Invalid HTTP request URI `$1`"), uri);
 
-    if(caddr.port.n == 0)
-      caddr.port_num = static_cast<uint16_t>(default_port);
+    if(net_ref.port.n == 0)
+      net_ref.port_num = static_cast<uint16_t>(is_plaintext ? 80 : 443);
 
-    // Allocate a connection.
+    // Compose the request message.
+    ::poseidon::HTTP_Request_Headers http_req;
+    http_req.method = ::poseidon::http_method_GET;
+    http_req.raw_host = cow_string(net_ref.host);
+    http_req.port = net_ref.port_num;
+    http_req.is_ssl = !is_plaintext;
+    http_req.raw_path = cow_string(net_ref.path);
+    http_req.raw_query = cow_string(net_ref.query);
+    http_req.headers.emplace_back(&"Connection", &"keep-alive");
+
+    if(!req->request_payload().empty()) {
+      http_req.method = ::poseidon::http_method_POST;
+      if(!req->request_content_type().empty())
+        http_req.headers.emplace_back(&"Content-Type", req->request_content_type());
+    }
+
+    // Allocate a connection. `host` shall contain the authority only, without
+    // any path or query, as `connect()` rejects them and the same string is
+    // reported by `http_default_host()` in callbacks.
     shptr<::poseidon::HTTP_Client_Session> http_session;
     shptr<::poseidon::HTTPS_Client_Session> https_session;
 
-    auto default_host = sformat("$1:$2", caddr.host, caddr.port_num);
-    auto& conn = this->m_impl->connections_by_host.open(default_host);
-    if(default_port == 80) {
+    auto host = uri.substr(scheme_len, uri.find_of(scheme_len, "/?#") - scheme_len);
+    auto& conn = this->m_impl->connections_by_host.open(host);
+    if(is_plaintext) {
       http_session = conn.weak_http_session.lock();
       if(!http_session) {
-        http_session = this->m_impl->http_client.connect(default_host, bindw(this->m_impl, do_http_callback));
+        http_session = this->m_impl->http_client.connect(host, bindw(this->m_impl, do_http_callback));
         conn.weak_http_session = http_session;
-        POSEIDON_LOG_INFO(("Connecting to `http://$1`"), http_session->http_default_host());
+        POSEIDON_LOG_INFO(("Connecting to `http://$1`"), host);
       }
     }
     else {
       https_session = conn.weak_https_session.lock();
       if(!https_session) {
-        https_session = this->m_impl->https_client.connect(default_host, bindw(this->m_impl, do_https_callback));
+        https_session = this->m_impl->https_client.connect(host, bindw(this->m_impl, do_https_callback));
         conn.weak_https_session = https_session;
-        POSEIDON_LOG_INFO(("Connecting to `https://$1`"), https_session->https_default_host());
+        POSEIDON_LOG_INFO(("Connecting to `https://$1`"), host);
       }
     }
 
@@ -184,23 +209,10 @@ enqueue_weak(const shptr<HTTP_Future>& req)
     conn.request_queue.emplace_back(req);
 
     // Send the request message.
-    ::poseidon::HTTP_Request_Headers ht_req;
-    ht_req.method = ::poseidon::http_method_GET;
-    ht_req.raw_path = cow_string(caddr.path);
-    ht_req.raw_query = cow_string(caddr.query);
-    ht_req.headers.emplace_back(&"Connection", &"keep-alive");
-
-    if(!req->request_payload().empty()) {
-      // Set request payload.
-      ht_req.method = ::poseidon::http_method_POST;
-      if(!req->request_content_type().empty())
-        ht_req.headers.emplace_back(&"Content-Type", req->request_content_type());
-    }
-
     if(http_session)
-      http_session->http_request(ht_req, req->request_payload());
+      http_session->http_request(http_req, req->request_payload());
     else
-      https_session->https_request(ht_req, req->request_payload());
+      https_session->https_request(http_req, req->request_payload());
   }
 
 }  // namespace k32

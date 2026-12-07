@@ -259,14 +259,12 @@ do_welcome_client(const shptr<Implementation>& impl, ::poseidon::Abstract_Fiber&
 void
 do_server_hws_callback(const shptr<Implementation>& impl,
       const shptr<::poseidon::WS_Server_Session>& session, ::poseidon::Abstract_Fiber& fiber,
-      ::poseidon::Easy_HWS_Event event, ::poseidon::HTTP_Request_Headers&& http_req,
-      linear_buffer&& data)
+      ::poseidon::Easy_HWS_Server::Event_Type event,
+      ::poseidon::HTTP_Request_Headers&& http_req, linear_buffer&& data)
   {
     switch(event) {
-      case ::poseidon::easy_hws_open: {
-        ::poseidon::Network_Reference uri;
-        POSEIDON_CHECK(::poseidon::parse_network_reference(uri, data) == data.size());
-        phcow_string path = ::poseidon::decode_and_canonicalize_uri_path(uri.path);
+      case ::poseidon::Easy_HWS_Server::event_open: {
+        phcow_string path = ::poseidon::decode_and_canonicalize_uri_path(http_req.raw_path);
 
         // Wait for database verification.
         if(impl->db_ready == false) {
@@ -287,10 +285,10 @@ do_server_hws_callback(const shptr<Implementation>& impl,
         User_Record uinfo;
         uinfo._agent_srv = service.service_uuid();
         try {
-          authenticator(fiber, uinfo.username, cow_string(uri.query));
+          authenticator(fiber, uinfo.username, move(http_req.raw_query));
         }
         catch(exception& stdex) {
-          POSEIDON_LOG_ERROR(("Unhandled exception in `$1 $2`: $3"), path, uri.query, stdex);
+          POSEIDON_LOG_ERROR(("Unhandled exception in `$1`: $2"), path, stdex);
           session->ws_shut_down(::poseidon::ws_status_unexpected_error);
           return;
         }
@@ -426,8 +424,8 @@ do_server_hws_callback(const shptr<Implementation>& impl,
         break;
       }
 
-      case ::poseidon::easy_hws_text:
-      case ::poseidon::easy_hws_binary: {
+      case ::poseidon::Easy_HWS_Server::event_text:
+      case ::poseidon::Easy_HWS_Server::event_binary: {
         const phcow_string username = do_get_username(impl, session);
         if(username.empty())
           return;
@@ -489,7 +487,7 @@ do_server_hws_callback(const shptr<Implementation>& impl,
         break;
       }
 
-      case ::poseidon::easy_hws_pong: {
+      case ::poseidon::Easy_HWS_Server::event_pong: {
         const phcow_string username = do_get_username(impl, session);
         if(username.empty())
           return;
@@ -499,7 +497,7 @@ do_server_hws_callback(const shptr<Implementation>& impl,
         break;
       }
 
-      case ::poseidon::easy_hws_close: {
+      case ::poseidon::Easy_HWS_Server::event_close: {
         const phcow_string username = do_get_username(impl, session);
         if(username.empty())
           return;
@@ -540,10 +538,8 @@ do_server_hws_callback(const shptr<Implementation>& impl,
         break;
       }
 
-      case ::poseidon::easy_hws_http: {
-        ::poseidon::Network_Reference uri;
-        POSEIDON_CHECK(::poseidon::parse_network_reference(uri, data) == data.size());
-        phcow_string path = ::poseidon::decode_and_canonicalize_uri_path(uri.path);
+      case ::poseidon::Easy_HWS_Server::event_http: {
+        phcow_string path = ::poseidon::decode_and_canonicalize_uri_path(http_req.raw_path);
 
         // Copy the handler, in case of fiber context switches.
         User_Service::http_handler_type handler;
@@ -554,27 +550,27 @@ do_server_hws_callback(const shptr<Implementation>& impl,
         }
 
         // Call the user-defined handler to get response data.
-        cow_string response_content_type;
-        cow_string response_payload;
+        cow_string resp_content_type;
+        cow_string resp_payload;
         try {
-          handler(fiber, response_content_type, response_payload, cow_string(uri.query));
+          handler(fiber, resp_content_type, resp_payload, http_req.method, move(http_req.raw_query));
         }
         catch(exception& stdex) {
-          POSEIDON_LOG_ERROR(("Unhandled exception in `$1 $2`: $3"), path, uri.query, stdex);
+          POSEIDON_LOG_ERROR(("Unhandled exception in `$1`: $2"), path, stdex);
           session->http_shut_down(http_req.method, ::poseidon::http_status_bad_request);
           return;
         }
 
         // Ensure there's `Content-Type`.
-        if(response_content_type.empty() && !response_payload.empty())
-          response_content_type = &"application/octet-stream";
+        if(resp_content_type.empty() && !resp_payload.empty())
+          resp_content_type = &"application/octet-stream";
 
         // Make an HTTP response.
         ::poseidon::HTTP_Response_Headers resp;
         resp.status = ::poseidon::http_status_ok;
         resp.headers.emplace_back(&"Cache-Control", &"no-cache");
-        resp.headers.emplace_back(&"Content-Type", response_content_type);
-        session->http_response(http_req.method, resp, response_payload);
+        resp.headers.emplace_back(&"Content-Type", resp_content_type);
+        session->http_response(http_req.method, resp, resp_payload);
         break;
       }
     }
