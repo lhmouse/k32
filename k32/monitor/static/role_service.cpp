@@ -118,7 +118,7 @@ do_store_role_record_into_redis(::poseidon::Abstract_Fiber& fiber, Role_Record& 
     if(!task2->result().is_nil())
       roinfo.parse_from_string(task2->result().as_string());
 
-    POSEIDON_LOG_INFO(("Loaded from MySQL: role `$1` (`$2`), updated on `$3`"),
+    POSEIDON_LOG_INFO(("Loaded from Redis: role `$1` (`$2`), updated on `$3`"),
                       roinfo.roid, roinfo.nickname, roinfo.update_time);
   }
 
