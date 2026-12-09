@@ -74,10 +74,6 @@ do_http_callback(const shptr<Implementation>& impl,
       ::poseidon::HTTP_Response_Headers&& http_resp, linear_buffer&& data)
   {
     switch(event) {
-      case ::poseidon::Easy_HTTP_Client::event_open:
-        POSEIDON_LOG_INFO(("Connected to `http://$1`"), session->http_default_host());
-        break;
-
       case ::poseidon::Easy_HTTP_Client::event_response:
         do_set_single_response(impl, "http://" + session->http_default_host(), move(http_resp), move(data));
         break;
@@ -96,10 +92,6 @@ do_https_callback(const shptr<Implementation>& impl,
       ::poseidon::HTTP_Response_Headers&& http_resp, linear_buffer&& data)
   {
     switch(event) {
-      case ::poseidon::Easy_HTTPS_Client::event_open:
-        POSEIDON_LOG_INFO(("Connected to `https://$1`"), session->https_default_host());
-        break;
-
       case ::poseidon::Easy_HTTPS_Client::event_response:
         do_set_single_response(impl, "https://" + session->https_default_host(), move(http_resp), move(data));
         break;
