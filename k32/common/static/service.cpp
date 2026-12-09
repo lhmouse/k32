@@ -16,7 +16,8 @@
 #include <poseidon/static/task_scheduler.hpp>
 #include <poseidon/http/http_query_parser.hpp>
 #define OPENSSL_API_COMPAT  0x10100000L
-#include <openssl/md5.h>
+#include <openssl/sha.h>
+#include <openssl/evp.h>
 #include <sys/types.h>
 #include <net/if.h>
 #include <ifaddrs.h>
@@ -61,15 +62,25 @@ struct Implementation
 void
 do_salt_password(char* pw, const ::poseidon::UUID& s, int64_t ts, const cow_string& password)
   {
-    uint8_t bytes[16];
-    ::MD5_CTX ctx;
-    ::MD5_Init(&ctx);
-    ::MD5_Update(&ctx, s.data(), s.size());
-    ::asteria::store_be(bytes, static_cast<uint64_t>(ts));
-    ::MD5_Update(&ctx, bytes, 8);
-    ::MD5_Update(&ctx, password.data(), password.size());
-    ::MD5_Final(bytes, &ctx);
-    ::poseidon::hex_encode_16_partial(pw, bytes);
+    uint8_t checksum[32];
+    ::SHA_CTX ctx;
+    ::SHA1_Init(&ctx);
+    ::SHA1_Update(&ctx, s.data(), s.size());
+    ::asteria::store_le(checksum, static_cast<uint64_t>(ts));
+    ::SHA1_Update(&ctx, checksum, 8);
+    ::SHA1_Update(&ctx, password.data(), password.size());
+    ::SHA1_Final(checksum, &ctx);
+
+    int len = ::EVP_EncodeBlock(reinterpret_cast<uint8_t*>(pw), checksum, 20);
+    ASTERIA_ASSERT(len == 28);
+
+    for(auto p = pw;  p != pw + len;  p++)
+      if(*p == '+')
+        *p = '-';
+      else if(*p == '/')
+        *p = '_';
+      else if(*p == '=')
+        *p = 0;
   }
 
 void
@@ -366,7 +377,7 @@ do_server_ws_callback(const shptr<Implementation>& impl,
             POSEIDON_CHECK(request_service_uuid != ::poseidon::UUID());
             int64_t now = ::time(nullptr);
             POSEIDON_CHECK((req_ts >= now - 60) && (req_ts <= now + 60));
-            char auth_pw[33];
+            char auth_pw[64];
             do_salt_password(auth_pw, request_service_uuid, req_ts, impl->application_password);
             POSEIDON_CHECK(req_pw == auth_pw);
           }
@@ -865,7 +876,7 @@ launch(const shptr<Service_Future>& req)
           format(saddr_fmt, "$1/$2?s=$3", use_addr, resp.service_uuid, this->m_impl->service_uuid);
           int64_t now = ::time(nullptr);
           format(saddr_fmt, "&ts=$1", now);
-          char auth_pw[33];
+          char auth_pw[64];
           do_salt_password(auth_pw, this->m_impl->service_uuid, now, this->m_impl->application_password);
           format(saddr_fmt, "&pw=$1", auth_pw);
 

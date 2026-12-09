@@ -17,7 +17,7 @@ project('k32',
         version: '0.0.internal',
         license: 'BSD-3-Clause',
         default_options: [ 'cpp_std=c++17', 'warning_level=2' ],
-        meson_version: '>= 1.3.0')
+        meson_version: '>= 1.10.0')
 
 #===========================================================
 # Configuration
@@ -58,13 +58,37 @@ if get_option('enable-debug-checks')
 endif
 
 #===========================================================
+# Dependencies
+#===========================================================
+
+dep_openssl = dependency('openssl')
+dep_asteria = dependency('asteria')
+dep_taxon = dependency('taxon')
+dep_poseidon = dependency('poseidon')
+
+add_project_dependencies(
+    dep_openssl, dep_asteria, dep_taxon, dep_poseidon,
+    language: 'cpp')
+
+#===========================================================
+# Commands
+#===========================================================
+
+run_target('run',
+      env: { 'LD_LIBRARY_PATH': meson.current_build_dir()/'lib' },
+      command: [ 'poseidon', meson.current_source_dir()/'etc/k32/' ])
+
+run_target('gdb',
+      env: { 'LD_LIBRARY_PATH': meson.current_build_dir()/'lib' },
+      command: [ 'gdb', '-ex', 'handle SIGPIPE pass print nostop', '--args',
+                 'poseidon', meson.current_source_dir()/'etc/k32/' ])
+
+#===========================================================
 # Modules
 #===========================================================
 
-dep_asteria = dependency('asteria')
-dep_taxon = dependency('taxon')
-
 libcommon = static_library('common',
+      build_subdir: 'lib',
       cpp_pch: 'k32/xprecompiled.hpp',
       sources: [
         'k32/common/data/service_record.cpp',
@@ -81,36 +105,40 @@ libcommon = static_library('common',
       install: false)
 
 shared_module('k32_agent',
+      build_subdir: 'lib',
       cpp_pch: 'k32/xprecompiled.hpp',
       sources: [
         'k32/agent/globals.cpp',
         'k32/agent/static/user_service.cpp',
       ],
-      dependencies: [ dep_asteria, dep_taxon ],
       link_with: libcommon,
+      link_args: [ '-Wl,--no-undefined' ],
       install: true)
 
 shared_module('k32_monitor',
+      build_subdir: 'lib',
       cpp_pch: 'k32/xprecompiled.hpp',
       sources: [
         'k32/monitor/globals.cpp',
         'k32/monitor/static/role_service.cpp',
       ],
-      dependencies: [ dep_asteria, dep_taxon ],
       link_with: libcommon,
+      link_args: [ '-Wl,--no-undefined' ],
       install: true)
 
 shared_module('k32_chat',
+      build_subdir: 'lib',
       cpp_pch: 'k32/xprecompiled.hpp',
       sources: [
         'k32/chat/globals.cpp',
         'k32/chat/static/chat_service.cpp',
       ],
-      dependencies: [ dep_asteria, dep_taxon ],
       link_with: libcommon,
+      link_args: [ '-Wl,--no-undefined' ],
       install: true)
 
 shared_module('k32_logic',
+      build_subdir: 'lib',
       cpp_pch: 'k32/xprecompiled.hpp',
       sources: [
         'k32/logic/globals.cpp',
@@ -118,6 +146,6 @@ shared_module('k32_logic',
         'k32/logic/hydrated/role.cpp',
         'k32/logic/static/role_service.cpp',
       ],
-      dependencies: [ dep_asteria, dep_taxon ],
       link_with: libcommon,
+      link_args: [ '-Wl,--no-undefined' ],
       install: true)
