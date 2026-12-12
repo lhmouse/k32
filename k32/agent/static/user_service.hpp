@@ -45,7 +45,7 @@ class User_Service
 
     // Removes an HTTP handler for requests from users.
     bool
-    remove_http_handler(const phcow_string& path) noexcept;
+    remove_http_handler(const phcow_string& path);
 
     // This callback is invoked when a WebSocket connection is established from
     // a client. `request_raw_query` is the query string in the request URI.
@@ -68,7 +68,7 @@ class User_Service
 
     // Removes a WebSocket authentication handler for requests from users.
     bool
-    remove_ws_authenticator(const phcow_string& path) noexcept;
+    remove_ws_authenticator(const phcow_string& path);
 
     // This callback is invoked when a WebSocket (text or binary) message is
     // received from a client.
@@ -92,7 +92,7 @@ class User_Service
 
     // Removes a WebSocket handler for requests from users.
     bool
-    remove_ws_handler(const phcow_string& opcode) noexcept;
+    remove_ws_handler(const phcow_string& opcode);
 
     // Gets all online users.
     const cow_dictionary<User_Record>&

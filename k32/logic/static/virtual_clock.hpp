@@ -24,20 +24,20 @@ class Virtual_Clock
     // The virtual clock offset is the number of seconds from the physical
     // time of the current system to the virtual time of this service.
     seconds
-    virtual_offset() const noexcept __attribute__((__pure__));
+    virtual_offset() const noexcept;
 
     // These functions obtain the current virtual time.
     ::time_t
-    get_time_t() const noexcept __attribute__((__pure__));
+    get_time_t() const noexcept;
 
     double
-    get_double_time_t() const noexcept __attribute__((__pure__));
+    get_double_time_t() const noexcept;
 
     system_time
-    get_system_time() const noexcept __attribute__((__pure__));
+    get_system_time() const noexcept;
 
     Clock_Fields
-    get_system_time_fields() const noexcept __attribute__((__pure__));
+    get_system_time_fields() const noexcept;
 
     // Reloads configuration.
     void

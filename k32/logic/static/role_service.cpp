@@ -551,7 +551,7 @@ set_handler(const phcow_string& opcode, const handler_type& handler)
 
 bool
 Role_Service::
-remove_handler(const phcow_string& opcode) noexcept
+remove_handler(const phcow_string& opcode)
   {
     if(!this->m_impl)
       return false;

@@ -35,7 +35,7 @@ struct Role_Record
     explicit operator
     bool() const noexcept
       {
-        return this->roid == 0;
+        return this->roid != 0;
       }
 
     void

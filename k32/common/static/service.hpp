@@ -45,7 +45,7 @@ class Service
 
     // Removes a handler for requests from other servers.
     bool
-    remove_handler(const phcow_string& opcode) noexcept;
+    remove_handler(const phcow_string& opcode);
 
     // Returns the UUID of the active service. If service is not active, a nil
     // UUID is returned.

@@ -71,6 +71,16 @@ Virtual_Clock::
   {
   }
 
+seconds
+Virtual_Clock::
+virtual_offset() const noexcept
+  {
+    if(!this->m_impl)
+      return seconds(0);
+
+    return seconds(this->m_impl->offset);
+  }
+
 ::time_t
 Virtual_Clock::
 get_time_t() const noexcept

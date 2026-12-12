@@ -44,7 +44,7 @@ class Role_Service
 
     // Removes a handler for requests from clients.
     bool
-    remove_handler(const phcow_string& opcode) noexcept;
+    remove_handler(const phcow_string& opcode);
 
     // Gets a hydrated role on this service.
     shptr<Role>

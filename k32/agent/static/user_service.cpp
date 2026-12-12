@@ -1446,7 +1446,6 @@ set_http_handler(const phcow_string& path, const http_handler_type& handler)
 bool
 User_Service::
 remove_http_handler(const phcow_string& path)
-  noexcept
   {
     if(!this->m_impl)
       return false;
@@ -1478,7 +1477,6 @@ set_ws_authenticator(const phcow_string& path, const ws_authenticator_type& hand
 bool
 User_Service::
 remove_ws_authenticator(const phcow_string& path)
-  noexcept
   {
     if(!this->m_impl)
       return false;
@@ -1510,7 +1508,6 @@ set_ws_handler(const phcow_string& opcode, const ws_handler_type& handler)
 bool
 User_Service::
 remove_ws_handler(const phcow_string& opcode)
-  noexcept
   {
     if(!this->m_impl)
       return false;
