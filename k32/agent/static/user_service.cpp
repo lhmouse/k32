@@ -264,7 +264,7 @@ do_server_hws_callback(const shptr<Implementation>& impl,
   {
     switch(event) {
       case ::poseidon::Easy_HWS_Server::event_http: {
-        phcow_string path = ::poseidon::decode_and_canonicalize_uri_path(http_req.raw_path);
+        phcow_string path = ::poseidon::decode_and_canonicalize_uri_path(http_req.wire_path);
 
         // Copy the handler, in case of fiber context switches.
         User_Service::http_handler_type handler;
@@ -278,7 +278,7 @@ do_server_hws_callback(const shptr<Implementation>& impl,
         cow_string resp_content_type;
         cow_string resp_payload;
         try {
-          handler(fiber, resp_content_type, resp_payload, http_req.method, move(http_req.raw_query));
+          handler(fiber, resp_content_type, resp_payload, http_req.method, move(http_req.wire_query));
         }
         catch(exception& stdex) {
           POSEIDON_LOG_ERROR(("Unhandled exception in `$1`: $2"), path, stdex);
@@ -300,7 +300,7 @@ do_server_hws_callback(const shptr<Implementation>& impl,
       }
 
       case ::poseidon::Easy_HWS_Server::event_ws_open: {
-        phcow_string path = ::poseidon::decode_and_canonicalize_uri_path(http_req.raw_path);
+        phcow_string path = ::poseidon::decode_and_canonicalize_uri_path(http_req.wire_path);
 
         // Wait for database verification.
         if(impl->db_ready == false) {
@@ -321,7 +321,7 @@ do_server_hws_callback(const shptr<Implementation>& impl,
         User_Record uinfo;
         uinfo._agent_srv = service.service_uuid();
         try {
-          authenticator(fiber, uinfo.username, move(http_req.raw_query));
+          authenticator(fiber, uinfo.username, move(http_req.wire_query));
         }
         catch(exception& stdex) {
           POSEIDON_LOG_ERROR(("Unhandled exception in `$1`: $2"), path, stdex);

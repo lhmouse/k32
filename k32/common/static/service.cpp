@@ -344,7 +344,7 @@ do_server_ws_callback(const shptr<Implementation>& impl,
         {
           ::poseidon::Network_Reference uri;
           POSEIDON_CHECK(::poseidon::parse_network_reference(uri, data) == data.size());
-          cow_string path = ::poseidon::decode_and_canonicalize_uri_path(uri.path);
+          cow_string path = ::poseidon::decode_and_canonicalize_uri_path(uri.wire_path);
 
           if(path.size() != 37) {
             session->ws_shut_down(::poseidon::ws_status_forbidden);
@@ -365,7 +365,7 @@ do_server_ws_callback(const shptr<Implementation>& impl,
             int64_t req_ts = 0;
 
             ::poseidon::HTTP_Query_Parser parser;
-            parser.reload(cow_string(uri.query));
+            parser.reload(cow_string(uri.wire_query));
             while(parser.next_element())
               if(parser.current_name() == "s")
                 request_service_uuid = ::poseidon::UUID(parser.current_value().as_string());

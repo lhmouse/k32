@@ -73,14 +73,17 @@ do_http_callback(const shptr<Implementation>& impl,
       ::poseidon::Abstract_Fiber& /*fiber*/, ::poseidon::Easy_HTTP_Client::Event_Type event,
       ::poseidon::HTTP_Response_Headers&& http_resp, linear_buffer&& data)
   {
+    auto scheme_host = session->socket_user_data().as_string();
+    POSEIDON_LOG_TRACE(("`do_http_callback()` from `$1`"), scheme_host);
+
     switch(event) {
       case ::poseidon::Easy_HTTP_Client::event_response:
-        do_set_single_response(impl, "http://" + session->http_default_host(), move(http_resp), move(data));
+        do_set_single_response(impl, scheme_host, move(http_resp), move(data));
         break;
 
       case ::poseidon::Easy_HTTP_Client::event_close:
-        do_remove_connection(impl, "http://" + session->http_default_host());
-        POSEIDON_LOG_INFO(("Disconnected from `http://$1`"), session->http_default_host());
+        do_remove_connection(impl, scheme_host);
+        POSEIDON_LOG_INFO(("Disconnected from `$1`"), scheme_host);
         break;
     }
   }
@@ -91,14 +94,17 @@ do_https_callback(const shptr<Implementation>& impl,
       ::poseidon::Abstract_Fiber& /*fiber*/, ::poseidon::Easy_HTTPS_Client::Event_Type event,
       ::poseidon::HTTP_Response_Headers&& http_resp, linear_buffer&& data)
   {
+    auto scheme_host = session->socket_user_data().as_string();
+    POSEIDON_LOG_TRACE(("`do_https_callback()` from `$1`"), scheme_host);
+
     switch(event) {
       case ::poseidon::Easy_HTTPS_Client::event_response:
-        do_set_single_response(impl, "https://" + session->https_default_host(), move(http_resp), move(data));
+        do_set_single_response(impl, scheme_host, move(http_resp), move(data));
         break;
 
       case ::poseidon::Easy_HTTPS_Client::event_close:
-        do_remove_connection(impl, "https://" + session->https_default_host());
-        POSEIDON_LOG_INFO(("Disconnected from `https://$1`"), session->https_default_host());
+        do_remove_connection(impl, scheme_host);
+        POSEIDON_LOG_INFO(("Disconnected from `$1`"), scheme_host);
         break;
     }
   }
@@ -158,11 +164,11 @@ enqueue_weak(const shptr<HTTP_Future>& req)
     // Compose the request message.
     ::poseidon::HTTP_Request_Headers http_req;
     http_req.method = ::poseidon::http_method_GET;
-    http_req.raw_host = cow_string(net_ref.host);
+    http_req.host = cow_string(net_ref.host);
     http_req.port = net_ref.port_num;
     http_req.is_ssl = !is_plaintext;
-    http_req.raw_path = cow_string(net_ref.path);
-    http_req.raw_query = cow_string(net_ref.query);
+    http_req.wire_path = cow_string(net_ref.wire_path);
+    http_req.wire_query = cow_string(net_ref.wire_query);
     http_req.headers.emplace_back(&"Connection", &"keep-alive");
 
     if(!req->request_payload().empty()) {
@@ -181,6 +187,7 @@ enqueue_weak(const shptr<HTTP_Future>& req)
       if(!session) {
         session = this->m_impl->http_client.connect(scheme_host.substr(scheme_len),
                                                     bindw(this->m_impl, do_http_callback));
+        session->mut_socket_user_data() = scheme_host;
         conn.weak_session = session;
         POSEIDON_LOG_INFO(("Connecting to `$1`"), scheme_host);
       }
@@ -194,6 +201,7 @@ enqueue_weak(const shptr<HTTP_Future>& req)
       if(!session) {
         session = this->m_impl->https_client.connect(scheme_host.substr(scheme_len),
                                                      bindw(this->m_impl, do_https_callback));
+        session->mut_socket_user_data() = scheme_host;
         conn.weak_session = session;
         POSEIDON_LOG_INFO(("Connecting to `$1`"), scheme_host);
       }
