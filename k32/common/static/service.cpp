@@ -365,7 +365,7 @@ do_server_ws_callback(const shptr<Implementation>& impl,
             int64_t req_ts = 0;
 
             ::poseidon::HTTP_Query_Parser parser;
-            parser.reload(cow_string(uri.wire_query));
+            parser.reload(uri.wire_query);
             while(parser.next_element())
               if(parser.current_name() == "s")
                 request_service_uuid = ::poseidon::UUID(parser.current_value().as_string());
