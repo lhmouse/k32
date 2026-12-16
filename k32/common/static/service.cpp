@@ -88,7 +88,7 @@ do_set_response(const wkptr<Service_Future>& weak_req,
       const ::poseidon::UUID& request_uuid,
       const ::taxon::V_object& response, const cow_string& error)
   {
-    if(!error.empty())
+    if(error != "")
       POSEIDON_LOG_ERROR(("Received service error: $1"), error);
 
     auto req = weak_req.lock();
