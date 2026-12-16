@@ -850,8 +850,10 @@ launch(const shptr<Service_Future>& req)
         }
 
         // Send the request asynchronously.
-        auto& conn = this->m_impl->remote_connections.open(resp.service_uuid);
-        auto session = conn.weak_session.lock();
+        shptr<::poseidon::WS_Client_Session> session;
+        if(auto pconn = this->m_impl->remote_connections.ptr(resp.service_uuid))
+          session = pconn->weak_session.lock();
+
         if(!session) {
           // Find an address to connect to. If the address is loopback, it shall
           // only be accepted if the target service is on the same machine, and in
@@ -884,11 +886,13 @@ launch(const shptr<Service_Future>& req)
           session = this->m_impl->private_client.connect(saddr, bindw(this->m_impl, do_client_ws_callback));
 
           session->mut_socket_user_data() = resp.service_uuid.to_string();
-          conn.weak_session = session;
           POSEIDON_LOG_INFO(("Connecting to service `$1` at `$2`"), resp.service_uuid, use_addr);
         }
 
         // Add this future to the waiting list.
+        auto& conn = this->m_impl->remote_connections.open(resp.service_uuid);
+        conn.weak_session = session;
+
         size_t index = SIZE_MAX;
         for(size_t b = 0;  b != conn.weak_futures.size();  ++b)
           if(conn.weak_futures[b].first.expired()) {
