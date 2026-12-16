@@ -511,13 +511,11 @@ do_server_hws_callback(const shptr<Implementation>& impl,
           return;
         }
 
-        if(serial.is_null())
-          break;
-
         // The client expects a response. Include the request opcode and echo
         // the serial for matching.
         response.insert_or_assign(&"%req_opcode", opcode);
-        response.insert_or_assign(&"%serial", serial);
+        if(!serial.is_null())
+          response.insert_or_assign(&"%serial", serial);
         temp_value = response;
 
         auto str = temp_value.to_string(::taxon::option_json_mode);
