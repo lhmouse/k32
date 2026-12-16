@@ -229,18 +229,23 @@ do_save_timer_callback(const shptr<Implementation>& impl,
       if(!hyd.role)
         continue;
 
-      if(now - hyd.role->mf_dc_since() >= impl->disconnect_to_logout_duration) {
-        // Role has been disconnected for too long.
-        POSEIDON_LOG_DEBUG(("Logging out role `$1` due to inactivity"), hyd.roinfo.roid);
-        hyd.role->on_logout();
+      try {
+        if(now - hyd.role->mf_dc_since() >= impl->disconnect_to_logout_duration) {
+          // Role has been disconnected for too long.
+          POSEIDON_LOG_DEBUG(("Logging out role `$1` due to inactivity"), hyd.roinfo.roid);
+          hyd.role->on_logout();
 
-        do_store_role_into_redis(fiber, hyd, impl->redis_role_ttl);
-        impl->hyd_roles.erase(roid);
-        do_flush_role_to_mysql(fiber, hyd);
+          do_store_role_into_redis(fiber, hyd, impl->redis_role_ttl);
+          impl->hyd_roles.erase(roid);
+          do_flush_role_to_mysql(fiber, hyd);
+        }
+        else {
+          do_store_role_into_redis(fiber, hyd, impl->redis_role_ttl);
+          do_update_hyd_roles(impl->hyd_roles, hyd);
+        }
       }
-      else {
-        do_store_role_into_redis(fiber, hyd, impl->redis_role_ttl);
-        do_update_hyd_roles(impl->hyd_roles, hyd);
+      catch(exception& stdex) {
+        POSEIDON_LOG_ERROR(("Could not save role `$1`: $2"), roid, stdex);
       }
     }
   }

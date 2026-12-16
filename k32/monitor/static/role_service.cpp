@@ -640,25 +640,30 @@ do_save_timer_callback(const shptr<Implementation>& impl,
       int64_t roid = bucket.back();
       bucket.pop_back();
 
-      cow_vector<cow_string> redis_cmd;
-      redis_cmd.emplace_back(&"GET");
-      redis_cmd.emplace_back(sformat("$1/role/$2", service.application_name(), roid));
+      try {
+        cow_vector<cow_string> redis_cmd;
+        redis_cmd.emplace_back(&"GET");
+        redis_cmd.emplace_back(sformat("$1/role/$2", service.application_name(), roid));
 
-      auto task2 = new_sh<::poseidon::Redis_Query_Future>(::poseidon::redis_connector, redis_cmd);
-      ::poseidon::task_scheduler.launch(task2);
-      fiber.yield(task2);
+        auto task2 = new_sh<::poseidon::Redis_Query_Future>(::poseidon::redis_connector, redis_cmd);
+        ::poseidon::task_scheduler.launch(task2);
+        fiber.yield(task2);
 
-      if(task2->result().is_nil()) {
-        impl->role_records.erase(roid);
-        continue;
+        if(task2->result().is_nil()) {
+          impl->role_records.erase(roid);
+          continue;
+        }
+
+        // Write a snapshot of role information to MySQL.
+        Role_Record roinfo;
+        roinfo.parse_from_string(task2->result().as_string());
+
+        impl->role_records.insert_or_assign(roinfo.roid, roinfo);
+        do_store_role_record_into_mysql(fiber, nullptr, roinfo);
       }
-
-      // Write a snapshot of role information to MySQL.
-      Role_Record roinfo;
-      roinfo.parse_from_string(task2->result().as_string());
-
-      impl->role_records.insert_or_assign(roinfo.roid, roinfo);
-      do_store_role_record_into_mysql(fiber, nullptr, roinfo);
+      catch(exception& stdex) {
+        POSEIDON_LOG_ERROR(("Could not save role `$1`: $2"), roid, stdex);
+      }
     }
   }
 

@@ -281,6 +281,7 @@ do_save_timer_callback(const shptr<Implementation>& impl,
       phcow_string thread_key = move(bucket.back());
       bucket.pop_back();
 
+      // Serialize chat thread for saving.
       Chat_Thread thread;
       if(!impl->chat_threads.find_and_copy(thread, thread_key))
         continue;
@@ -289,30 +290,34 @@ do_save_timer_callback(const shptr<Implementation>& impl,
       if(thread.messages.size() > impl->max_number_of_messages_per_thread)
         thread.messages.erase(0, thread.messages.size() - impl->max_number_of_messages_per_thread);
 
-      // Write this thread to MySQL.
-      static constexpr char replace_into_chat[] =
-          R"!!!(
-            REPLACE INTO `chat`
-              SET `thread_key` = ?
-                  , `update_time` = ?
-                  , `whole` = ?
-          )!!!";
+      try {
+        static constexpr char replace_into_chat[] =
+            R"!!!(
+              REPLACE INTO `chat`
+                SET `thread_key` = ?
+                    , `update_time` = ?
+                    , `whole` = ?
+            )!!!";
 
-      cow_vector<::poseidon::MySQL_Value> sql_args;
-      sql_args.emplace_back(thread.thread_key.rdstr());      // SET `thread_key` = ?
-      sql_args.emplace_back(thread.update_time);             //     , `update_time` = ?
-      sql_args.emplace_back(thread.serialize_to_string());   //     , `whole` = ?
+        cow_vector<::poseidon::MySQL_Value> sql_args;
+        sql_args.emplace_back(thread.thread_key.rdstr());      // SET `thread_key` = ?
+        sql_args.emplace_back(thread.update_time);             //     , `update_time` = ?
+        sql_args.emplace_back(thread.serialize_to_string());   //     , `whole` = ?
 
-      auto task1 = new_sh<::poseidon::MySQL_Query_Future>(::poseidon::mysql_connector,
-                                                          &replace_into_chat, sql_args);
-      ::poseidon::task_scheduler.launch(task1);
-      fiber.yield(task1);
+        auto task1 = new_sh<::poseidon::MySQL_Query_Future>(::poseidon::mysql_connector,
+                                                            &replace_into_chat, sql_args);
+        ::poseidon::task_scheduler.launch(task1);
+        fiber.yield(task1);
 
-      if(thread.update_time + impl->cached_thread_ttl < system_clock::now()) {
-        // Evict only after the write, and only if it has not been modified meanwhile.
-        auto it = impl->chat_threads.find(thread_key);
-        if((it != impl->chat_threads.end()) && (it->second.update_time == thread.update_time))
-          impl->chat_threads.erase(thread_key);
+        if(thread.update_time + impl->cached_thread_ttl < system_clock::now()) {
+          // Evict only after the write, and only if it has not been modified meanwhile.
+          auto it = impl->chat_threads.find(thread_key);
+          if((it != impl->chat_threads.end()) && (it->second.update_time == thread.update_time))
+            impl->chat_threads.erase(thread_key);
+        }
+      }
+      catch(exception& stdex) {
+        POSEIDON_LOG_ERROR(("Could not save chat thread `$1`: $2"), thread_key, stdex);
       }
     }
   }
