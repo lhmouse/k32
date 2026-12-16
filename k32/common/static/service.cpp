@@ -99,7 +99,7 @@ do_set_response(const wkptr<Service_Future>& weak_req,
     for(auto p = req->mf_responses().mut_begin();  p != req->mf_responses().end();  ++p)
       if(p->request_uuid != request_uuid)
         all_received &= p->complete;
-      else {
+      else if(!p->complete) {
         p->obj = response;
         p->error = error;
         p->complete = true;
@@ -216,7 +216,7 @@ do_client_ws_callback(const shptr<Implementation>& impl,
             for(auto p = req->mf_responses().mut_begin();  p != req->mf_responses().end();  ++p)
               if(p->service_uuid != remote_service_uuid)
                 all_received &= p->complete;
-              else {
+              else if(!p->complete) {
                 POSEIDON_LOG_ERROR(("Connection to service `$1` has been lost"), remote_service_uuid);
                 p->error = &"Connection lost";
                 p->complete = true;
@@ -537,7 +537,7 @@ do_subscribe_timer_callback(const shptr<Implementation>& impl,
           for(auto p = req->mf_responses().mut_begin();  p != req->mf_responses().end();  ++p)
             if(p->service_uuid != remote_service_uuid)
               all_received &= p->complete;
-            else {
+            else if(!p->complete) {
               POSEIDON_LOG_ERROR(("Connection to service `$1` has been lost"), remote_service_uuid);
               p->error = &"Connection lost";
               p->complete = true;
