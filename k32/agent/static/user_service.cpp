@@ -1520,7 +1520,7 @@ set_ws_authenticator(const phcow_string& path, const ws_authenticator_type& hand
     if(!this->m_impl)
       this->m_impl = new_sh<X_Implementation>();
 
-    return this->m_impl->ws_authenticators.try_emplace(path, handler).second;
+    return this->m_impl->ws_authenticators.insert_or_assign(path, handler).second;
   }
 
 bool
