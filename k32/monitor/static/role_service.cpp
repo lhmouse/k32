@@ -613,10 +613,11 @@ do_save_timer_callback(const shptr<Implementation>& impl,
           continue;
         }
 
-        if((roinfo._home_host == ::poseidon::hostname) && (roinfo._home_db == mysql_conn->service_uri())) {
-          POSEIDON_LOG_INFO(("Found role `$1` (`$2`) in Redis"), roinfo.roid, roinfo.nickname);
-          impl->role_records.insert_or_assign(roinfo.roid, roinfo);
-        }
+        if((roinfo._home_host != ::poseidon::hostname) || (roinfo._home_db != mysql_conn->service_uri()))
+          continue;
+
+        POSEIDON_LOG_INFO(("Found role `$1` (`$2`) in Redis"), roinfo.roid, roinfo.nickname);
+        impl->role_records.insert_or_assign(roinfo.roid, roinfo);
       }
 
       ::poseidon::mysql_connector.pool_connection(move(mysql_conn));
@@ -664,8 +665,16 @@ do_save_timer_callback(const shptr<Implementation>& impl,
         Role_Record roinfo;
         roinfo.parse_from_string(task2->result().as_string());
 
+        auto mysql_conn = ::poseidon::mysql_connector.allocate_default_connection();
+        if((roinfo._home_host != ::poseidon::hostname) || (roinfo._home_db != mysql_conn->service_uri())) {
+          ::poseidon::mysql_connector.pool_connection(move(mysql_conn));
+          POSEIDON_LOG_ERROR(("Role `$1` (`$2`) belongs to another zone"), roinfo.roid, roinfo.nickname);
+          impl->role_records.erase(roid);
+          continue;
+        }
+
         impl->role_records.insert_or_assign(roinfo.roid, roinfo);
-        do_store_role_record_into_mysql(fiber, nullptr, roinfo);
+        do_store_role_record_into_mysql(fiber, move(mysql_conn), roinfo);
       }
       catch(exception& stdex) {
         POSEIDON_LOG_ERROR(("Could not save role `$1`: $2"), roid, stdex);
