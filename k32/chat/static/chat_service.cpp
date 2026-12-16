@@ -137,15 +137,21 @@ do_thread_check_multi(const shptr<Implementation>& impl,
 
     // Copy and sort messages. Messages in the current millisecond may still be
     // appended with the same timestamp, so they are left for the next check.
-    system_time check_time = time_point_cast<milliseconds>(system_clock::now());
+    system_time check_time = time_point_cast<milliseconds>(system_clock::now()) - 1ms;
 
     cow_vector<Chat_Message> sorted_messages;
     for(const auto& thread_key : thread_key_list)
-      if(auto pth = impl->chat_threads.ptr(thread_key))
-        sorted_messages.append(
-            ::std::upper_bound(pth->messages.begin(), pth->messages.end(),
-                               last_check_time, Chat_Message::timestamp_less()),
-            pth->messages.end());
+      if(auto pth = impl->chat_threads.ptr(thread_key)) {
+        // Exclude messages in the current millisecond.
+        auto bpos = ::std::upper_bound(pth->messages.begin(), pth->messages.end(),
+                                       last_check_time, Chat_Message::timestamp_less());
+        auto epos = ::std::upper_bound(bpos, pth->messages.end(),
+                                       check_time, Chat_Message::timestamp_less());
+        sorted_messages.append(bpos, epos);
+      }
+
+    ::std::stable_sort(sorted_messages.mut_begin(), sorted_messages.mut_end(),
+                       Chat_Message::timestamp_less());
 
     ::std::stable_sort(sorted_messages.mut_begin(), sorted_messages.mut_end(),
                        Chat_Message::timestamp_less());
