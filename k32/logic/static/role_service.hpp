@@ -26,9 +26,9 @@ class Role_Service
     // received.
     using handler_type = shared_function<
             void (
-              ::poseidon::Abstract_Fiber& fiber,
-              int64_t roid,
               ::taxon::V_object& response,  // output parameter
+              int64_t roid,
+              ::poseidon::Abstract_Fiber& fiber,
               const ::taxon::V_object& request)>;
 
     // Adds a new handler for requests from clients. If a new handler already

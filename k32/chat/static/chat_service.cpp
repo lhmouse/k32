@@ -72,8 +72,8 @@ do_mysql_check_table_chat(::poseidon::Abstract_Fiber& fiber)
 
 void
 do_thread_check_multi(const shptr<Implementation>& impl,
-      ::poseidon::Abstract_Fiber& fiber, const ::poseidon::UUID& /*request_service_uuid*/,
-      ::taxon::V_object& response, const ::taxon::V_object& request)
+      ::taxon::V_object& response, const ::poseidon::UUID& /*request_service_uuid*/,
+      ::poseidon::Abstract_Fiber& fiber, const ::taxon::V_object& request)
   {
     // * Request Parameters
     //
@@ -156,8 +156,8 @@ do_thread_check_multi(const shptr<Implementation>& impl,
 
 void
 do_thread_append(const shptr<Implementation>& impl,
-      ::poseidon::Abstract_Fiber& fiber, const ::poseidon::UUID& /*request_service_uuid*/,
-      ::taxon::V_object& response, const ::taxon::V_object& request)
+      ::taxon::V_object& response, const ::poseidon::UUID& /*request_service_uuid*/,
+      ::poseidon::Abstract_Fiber& fiber, const ::taxon::V_object& request)
   {
     // * Request Parameters
     //

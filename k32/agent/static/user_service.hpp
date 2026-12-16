@@ -26,9 +26,9 @@ class User_Service
     // a client. `request_raw_query` is the query string in the request URI.
     using http_handler_type = shared_function<
             void (
-              ::poseidon::Abstract_Fiber& fiber,
               cow_string& response_content_type,  // output parameter
               cow_string& response_payload,  // output parameter
+              ::poseidon::Abstract_Fiber& fiber,
               ::poseidon::HTTP_Method method,
               const cow_string& request_raw_query)>;
 
@@ -51,8 +51,8 @@ class User_Service
     // a client. `request_raw_query` is the query string in the request URI.
     using ws_authenticator_type = shared_function<
             void (
-              ::poseidon::Abstract_Fiber& fiber,
               phcow_string& username,  // output parameter
+              ::poseidon::Abstract_Fiber& fiber,
               const cow_string& request_raw_query)>;
 
     // Adds a new WebSocket authentication handler for users. If a new handler
@@ -74,10 +74,9 @@ class User_Service
     // received from a client.
     using ws_handler_type = shared_function<
             void (
-              ::poseidon::Abstract_Fiber& fiber,
-              const phcow_string& username,
               ::taxon::V_object& response,  // output parameter
-              const phcow_string& opcode,
+              const phcow_string& username,
+              ::poseidon::Abstract_Fiber& fiber,
               const ::taxon::V_object& request)>;
 
     // Adds a new WebSocket handler for requests from users. If a new handler

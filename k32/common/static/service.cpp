@@ -144,7 +144,7 @@ struct Local_Request_Fiber final : ::poseidon::Abstract_Fiber
           format(error_fmt, "No handler for `$1` on $2", this->m_opcode, impl->service_type);
         else
           try {
-            handler(*this, impl->service_uuid, response, this->m_request);
+            handler(response, impl->service_uuid, *this, this->m_request);
           }
           catch(exception& stdex) {
             POSEIDON_LOG_ERROR(("Unhandled exception in `$1 $2`: $3"), this->m_opcode, this->m_request, stdex);
@@ -324,7 +324,7 @@ struct Remote_Request_Fiber final : ::poseidon::Abstract_Fiber
         else
           try {
             ::poseidon::UUID request_service_uuid(session->socket_user_data().as_string());
-            handler(*this, request_service_uuid, response, this->m_request);
+            handler(response, request_service_uuid, *this, this->m_request);
           }
           catch(exception& stdex) {
             POSEIDON_LOG_ERROR(("Unhandled exception in `$1 $2`: $3"), this->m_opcode, this->m_request, stdex);

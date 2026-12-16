@@ -56,7 +56,21 @@ bindw(const shptr<xSelf>& self, vfn<const shptr<xOther>&, xArgs...>* pfunc)
     return shared_function<vfn<xArgs...>>(
         [w = wkptr<xOther>(self), pfunc] (xArgs&&... args) {
           if(const auto other = w.lock())
-            (*pfunc) (other, forward<xArgs>(args)...);
+            (*pfunc)(other, forward<xArgs>(args)...);
+        });
+  }
+
+// Callback helper
+template<typename xSelf, typename xName, typename xOther, typename... xArgs>
+ASTERIA_ALWAYS_INLINE
+shared_function<vfn<xArgs...>>
+bindw(const shptr<xSelf>& self, const xName& name,
+      vfn<const shptr<xOther>&, const xName&, xArgs...>* pfunc)
+  {
+    return shared_function<vfn<xArgs...>>(
+        [w = wkptr<xOther>(self), name, pfunc] (xArgs&&... args) {
+          if(const auto other = w.lock())
+            (*pfunc)(other, name, forward<xArgs>(args)...);
         });
   }
 

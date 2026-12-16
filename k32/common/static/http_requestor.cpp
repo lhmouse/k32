@@ -24,8 +24,9 @@ struct Implementation
   };
 
 void
-do_set_single_response(const shptr<Implementation>& impl, const cow_string& scheme_host,
-      ::poseidon::HTTP_Response_Headers&& http_resp, linear_buffer&& data)
+do_set_single_response(const shptr<Implementation>& impl,
+      const cow_string& scheme_host, ::poseidon::HTTP_Response_Headers&& http_resp,
+      linear_buffer&& data)
   {
     if(http_resp.status <= 199)
       return;
@@ -50,7 +51,8 @@ do_set_single_response(const shptr<Implementation>& impl, const cow_string& sche
   }
 
 void
-do_remove_connection(const shptr<Implementation>& impl, const cow_string& scheme_host)
+do_remove_connection(const shptr<Implementation>& impl,
+      const cow_string& scheme_host)
   {
     Connection_to_Host conn;
     impl->connections_by_scheme_host.find_and_erase(conn, scheme_host);

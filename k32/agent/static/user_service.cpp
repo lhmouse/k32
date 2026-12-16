@@ -187,8 +187,9 @@ do_role_login_common(const shptr<Implementation>& impl,
   }
 
 void
-do_welcome_client(const shptr<Implementation>& impl, ::poseidon::Abstract_Fiber& fiber,
-      const phcow_string& username, const shptr<::poseidon::WS_Server_Session>& session)
+do_welcome_client(const shptr<Implementation>& impl,
+      ::poseidon::Abstract_Fiber& fiber, const phcow_string& username,
+      const shptr<::poseidon::WS_Server_Session>& session)
   {
     if(impl->connections.at(username).current_roid != 0)
       return;
@@ -280,7 +281,7 @@ do_server_hws_callback(const shptr<Implementation>& impl,
         cow_string resp_content_type;
         cow_string resp_payload;
         try {
-          handler(fiber, resp_content_type, resp_payload, http_req.method, move(http_req.wire_query));
+          handler(resp_content_type, resp_payload, fiber, http_req.method, move(http_req.wire_query));
         }
         catch(exception& stdex) {
           POSEIDON_LOG_ERROR(("Unhandled exception in `$1`: $2"), path, stdex);
@@ -323,7 +324,7 @@ do_server_hws_callback(const shptr<Implementation>& impl,
         User_Record uinfo;
         uinfo._agent_srv = service.service_uuid();
         try {
-          authenticator(fiber, uinfo.username, move(http_req.wire_query));
+          authenticator(uinfo.username, fiber, move(http_req.wire_query));
         }
         catch(exception& stdex) {
           POSEIDON_LOG_ERROR(("Unhandled exception in `$1`: $2"), path, stdex);
@@ -502,7 +503,7 @@ do_server_hws_callback(const shptr<Implementation>& impl,
         // Call the user-defined handler to get response data.
         ::taxon::V_object response;
         try {
-          handler(fiber, username, response, opcode, request);
+          handler(response, username, fiber, request);
           impl->connections.mut(username).pong_time = steady_clock::now();
         }
         catch(exception& stdex) {
@@ -682,8 +683,8 @@ do_mysql_check_table_nickname(::poseidon::Abstract_Fiber& fiber)
 
 void
 do_nickname_acquire(const shptr<Implementation>& impl,
-      ::poseidon::Abstract_Fiber& fiber, const ::poseidon::UUID& /*request_service_uuid*/,
-      ::taxon::V_object& response, const ::taxon::V_object& request)
+      ::taxon::V_object& response, const ::poseidon::UUID& /*request_service_uuid*/,
+      ::poseidon::Abstract_Fiber& fiber, const ::taxon::V_object& request)
   {
     // * Request Parameters
     //
@@ -774,8 +775,8 @@ do_nickname_acquire(const shptr<Implementation>& impl,
 
 void
 do_nickname_release(const shptr<Implementation>& impl,
-      ::poseidon::Abstract_Fiber& fiber, const ::poseidon::UUID& /*request_service_uuid*/,
-      ::taxon::V_object& response, const ::taxon::V_object& request)
+      ::taxon::V_object& response, const ::poseidon::UUID& /*request_service_uuid*/,
+      ::poseidon::Abstract_Fiber& fiber, const ::taxon::V_object& request)
   {
     // * Request Parameters
     //
@@ -892,9 +893,8 @@ do_check_user_timer_callback(const shptr<Implementation>& impl,
 
 void
 do_user_kick(const shptr<Implementation>& impl,
-      ::poseidon::Abstract_Fiber& /*fiber*/,
-      const ::poseidon::UUID& /*request_service_uuid*/,
-      ::taxon::V_object& response, const ::taxon::V_object& request)
+      ::taxon::V_object& response, const ::poseidon::UUID& /*request_service_uuid*/,
+      ::poseidon::Abstract_Fiber& /*fiber*/, const ::taxon::V_object& request)
   {
     // * Request Parameters
     //
@@ -945,9 +945,8 @@ do_user_kick(const shptr<Implementation>& impl,
 
 void
 do_user_check_roles(const shptr<Implementation>& impl,
-      ::poseidon::Abstract_Fiber& /*fiber*/,
-      const ::poseidon::UUID& /*request_service_uuid*/,
-      ::taxon::V_object& response, const ::taxon::V_object& request)
+      ::taxon::V_object& response, const ::poseidon::UUID& /*request_service_uuid*/,
+      ::poseidon::Abstract_Fiber& /*fiber*/, const ::taxon::V_object& request)
   {
     // * Request Parameters
     //
@@ -992,9 +991,8 @@ do_user_check_roles(const shptr<Implementation>& impl,
 
 void
 do_user_push_message(const shptr<Implementation>& impl,
-      ::poseidon::Abstract_Fiber& /*fiber*/,
-      const ::poseidon::UUID& /*request_service_uuid*/,
-      ::taxon::V_object& /*response*/, const ::taxon::V_object& request)
+      ::taxon::V_object& /*response*/, const ::poseidon::UUID& /*request_service_uuid*/,
+      ::poseidon::Abstract_Fiber& /*fiber*/, const ::taxon::V_object& request)
   {
     // * Request Parameters
     //
@@ -1047,17 +1045,17 @@ do_user_push_message(const shptr<Implementation>& impl,
   }
 
 void
-do_relay_deny(const shptr<Implementation>& /*impl*/, ::poseidon::Abstract_Fiber& /*fiber*/,
-      const phcow_string& /*username*/, ::taxon::V_object& response,
-      const phcow_string& /*opcode*/, const ::taxon::V_object& /*request*/)
+do_relay_deny(const shptr<Implementation>& /*impl*/,
+      ::taxon::V_object& response, const phcow_string& /*username*/,
+      ::poseidon::Abstract_Fiber& /*fiber*/, const ::taxon::V_object& /*request*/)
   {
     response.try_emplace(&"status", &"sc_opcode_denied");
   }
 
 void
-do_relay_forward_to_logic(const shptr<Implementation>& impl, ::poseidon::Abstract_Fiber& fiber,
-      const phcow_string& username, ::taxon::V_object& response,
-      const phcow_string& opcode, const ::taxon::V_object& request)
+do_relay_forward_to_logic(const shptr<Implementation>& impl,
+      const phcow_string& opcode, ::taxon::V_object& response, const phcow_string& username,
+      ::poseidon::Abstract_Fiber& fiber, const ::taxon::V_object& request)
   {
     ::poseidon::UUID logic_service_uuid = impl->connections.at(username).current_logic_srv;
     if(logic_service_uuid.is_nil()) {
@@ -1103,7 +1101,7 @@ do_reload_relay_conf(const shptr<Implementation>& impl)
       if(r.second.as_string() == "deny")
         handler = bindw(impl, do_relay_deny);
       else if(r.second.as_string() == "logic")
-        handler = bindw(impl, do_relay_forward_to_logic);
+        handler = bindw(impl, r.first, do_relay_forward_to_logic);
       else
         POSEIDON_THROW((
             "Invalid `$1`: unknown relay rule `$2`",
@@ -1125,9 +1123,8 @@ do_reload_relay_conf(const shptr<Implementation>& impl)
 
 void
 do_user_reload_relay_conf(const shptr<Implementation>& impl,
-      ::poseidon::Abstract_Fiber& /*fiber*/,
-      const ::poseidon::UUID& /*request_service_uuid*/,
-      ::taxon::V_object& response, const ::taxon::V_object& /*request*/)
+      ::taxon::V_object& response, const ::poseidon::UUID& /*request_service_uuid*/,
+      ::poseidon::Abstract_Fiber& /*fiber*/, const ::taxon::V_object& /*request*/)
   {
     // * Request Parameters
     //
@@ -1149,9 +1146,9 @@ do_user_reload_relay_conf(const shptr<Implementation>& impl,
   }
 
 void
-do_user_ban_set(const shptr<Implementation>& impl, ::poseidon::Abstract_Fiber& fiber,
-      const ::poseidon::UUID& /*request_service_uuid*/,
-      ::taxon::V_object& response, const ::taxon::V_object& request)
+do_user_ban_set(const shptr<Implementation>& impl,
+      ::taxon::V_object& response, const ::poseidon::UUID& /*request_service_uuid*/,
+      ::poseidon::Abstract_Fiber& fiber, const ::taxon::V_object& request)
   {
     // * Request Parameters
     //
@@ -1221,8 +1218,8 @@ do_user_ban_set(const shptr<Implementation>& impl, ::poseidon::Abstract_Fiber& f
 
 void
 do_user_ban_lift(const shptr<Implementation>& impl,
-      ::poseidon::Abstract_Fiber& fiber, const ::poseidon::UUID& /*request_service_uuid*/,
-      ::taxon::V_object& response, const ::taxon::V_object& request)
+      ::taxon::V_object& response, const ::poseidon::UUID& /*request_service_uuid*/,
+      ::poseidon::Abstract_Fiber& fiber, const ::taxon::V_object& request)
   {
     // * Request Parameters
     //
@@ -1276,9 +1273,9 @@ do_user_ban_lift(const shptr<Implementation>& impl,
   }
 
 void
-do_req_role_create(const shptr<Implementation>& impl, ::poseidon::Abstract_Fiber& fiber,
-      const phcow_string& username, ::taxon::V_object& response,
-      const phcow_string& /*opcode*/, const ::taxon::V_object& request)
+do_req_role_create(const shptr<Implementation>& impl,
+      ::taxon::V_object& response, const phcow_string& username,
+      ::poseidon::Abstract_Fiber& fiber, const ::taxon::V_object& request)
   {
     cow_string nickname = request.at(&"nickname").as_string();
     POSEIDON_CHECK(nickname != "");
@@ -1361,9 +1358,9 @@ do_req_role_create(const shptr<Implementation>& impl, ::poseidon::Abstract_Fiber
   }
 
 void
-do_req_role_login(const shptr<Implementation>& impl, ::poseidon::Abstract_Fiber& fiber,
-      const phcow_string& username, ::taxon::V_object& response,
-      const phcow_string& /*opcode*/, const ::taxon::V_object& request)
+do_req_role_login(const shptr<Implementation>& impl,
+      ::taxon::V_object& response, const phcow_string& username,
+      ::poseidon::Abstract_Fiber& fiber, const ::taxon::V_object& request)
   {
     int64_t roid = clamp_cast<int64_t>(request.at(&"roid").as_number(), -1, INT64_MAX);
     POSEIDON_CHECK((roid >= 1) && (roid <= 8'99999'99999'99999));
@@ -1394,9 +1391,9 @@ do_req_role_login(const shptr<Implementation>& impl, ::poseidon::Abstract_Fiber&
   }
 
 void
-do_req_role_logout(const shptr<Implementation>& impl, ::poseidon::Abstract_Fiber& fiber,
-      const phcow_string& username, ::taxon::V_object& response,
-      const phcow_string& /*opcode*/, const ::taxon::V_object& /*request*/)
+do_req_role_logout(const shptr<Implementation>& impl,
+      ::taxon::V_object& response, const phcow_string& username,
+      ::poseidon::Abstract_Fiber& fiber, const ::taxon::V_object& /*request*/)
   {
     ////////////////////////////////////////////////////////////
     //

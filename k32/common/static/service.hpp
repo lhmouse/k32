@@ -27,9 +27,9 @@ class Service
     // `request` is the same field as in the source `Service_Future`.
     using handler_type = shared_function<
             void (
-              ::poseidon::Abstract_Fiber& fiber,
-              const ::poseidon::UUID& request_service_uuid,
               ::taxon::V_object& response,  // output parameter
+              const ::poseidon::UUID& request_service_uuid,
+              ::poseidon::Abstract_Fiber& fiber,
               const ::taxon::V_object& request)>;
 
     // Adds a new handler for requests from other servers. If a new handler

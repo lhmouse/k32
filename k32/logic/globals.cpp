@@ -28,8 +28,8 @@ poseidon_module_main(void)
 
 role_service.add_handler(
   &"req/test/meow",
-  +[](::poseidon::Abstract_Fiber& fiber,
-      int64_t roid, ::taxon::V_object& resp, const ::taxon::V_object& req)
+  +[](::taxon::V_object& resp,
+      int64_t roid, ::poseidon::Abstract_Fiber& fiber, const ::taxon::V_object& req)
     {
       POSEIDON_LOG_FATAL(("ROLE $1 REQ: $2"), roid, req);
       resp.try_emplace(&"meow", 42);
