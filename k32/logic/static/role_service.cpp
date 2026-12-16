@@ -488,7 +488,8 @@ do_role_on_client_request(const shptr<Implementation>& impl,
     //
     // * Description
     //
-    //   Handles a request message from a client.
+    //   Handles a request message from a client. If the role is not online, an error
+    //   is returned.
 
     ////////////////////////////////////////////////////////////
     //
@@ -504,6 +505,11 @@ do_role_on_client_request(const shptr<Implementation>& impl,
 
     ////////////////////////////////////////////////////////////
     //
+    if(impl->hyd_roles.count(roid) == 0) {
+      response.try_emplace(&"status", &"gs_role_not_logged_in");
+      return;
+    }
+
     Role_Service::handler_type handler;
     impl->handlers.find_and_copy(handler, client_opcode);
     if(!handler) {

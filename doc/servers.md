@@ -503,7 +503,8 @@ strings:
 
 * Description
 
-  Handles a request message from a client.
+  Handles a request message from a client. If the role is not online, an error
+  is returned.
 
 [back to table of contents](#table-of-contents)
 
