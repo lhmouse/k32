@@ -177,12 +177,12 @@ do_client_ws_callback(const shptr<Implementation>& impl,
         temp_value.clear();
 
         ::poseidon::UUID request_uuid;
-        if(auto ptr = response.ptr(&"@uuid"))
-          request_uuid = ::poseidon::UUID(ptr->as_string());
+        if(response.find_and_erase(temp_value, &"@uuid"))
+          request_uuid = ::poseidon::UUID(temp_value.as_string());
 
         cow_string error;
-        if(auto ptr = response.ptr(&"@error"))
-          error = ptr->as_string();
+        if(response.find_and_erase(temp_value, &"@error"))
+          error = temp_value.as_string();
 
         // Set the request future.
         Remote_Service_Connection_Record conn;
@@ -404,12 +404,12 @@ do_server_ws_callback(const shptr<Implementation>& impl,
           temp_value.clear();
 
           phcow_string opcode;
-          if(auto ptr = request.ptr(&"@opcode"))
-            opcode = ptr->as_string();
+          if(request.find_and_erase(temp_value, &"@opcode"))
+            opcode = temp_value.as_string();
 
           ::poseidon::UUID request_uuid;
-          if(auto ptr = request.ptr(&"@uuid"))
-            request_uuid = ::poseidon::UUID(ptr->as_string());
+          if(request.find_and_erase(temp_value, &"@uuid"))
+            request_uuid = ::poseidon::UUID(temp_value.as_string());
 
           // Handle the request in another fiber, so it's stateless.
           auto fiber3 = new_sh<Remote_Request_Fiber>(impl, session, request_uuid, opcode, request);
