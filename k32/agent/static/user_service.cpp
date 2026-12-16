@@ -225,8 +225,10 @@ do_role_login_common(const shptr<Implementation>& impl,
     service.launch(srv_q);
     fiber.yield(srv_q);
 
-    auto status = srv_q->response(0).obj.at(&"status").as_string();
-    POSEIDON_CHECK(status == "gs_ok");
+    if(srv_q->response(0).error != "")
+      POSEIDON_THROW(("Request `$1` failed: $2"), srv_q->opcode(), srv_q->response(0).error);
+
+    POSEIDON_CHECK(srv_q->response(0).obj.at(&"status").as_string() == "gs_ok");
   }
 
 void
@@ -274,7 +276,7 @@ do_welcome_client(const shptr<Implementation>& impl,
         fresh_roid = r.first;
 
     if(fresh_roid != 0) {
-      // Load this role into Redis, in case it's been unloaded.
+      // Load this role into Redis, in case it has been unloaded.
       ::taxon::V_object tx_args;
       tx_args.try_emplace(&"roid", fresh_roid);
 
@@ -282,6 +284,10 @@ do_welcome_client(const shptr<Implementation>& impl,
       service.launch(srv_q);
       fiber.yield(srv_q);
 
+      if(srv_q->response(0).error != "")
+        POSEIDON_THROW(("Request `$1` failed: $2"), srv_q->opcode(), srv_q->response(0).error);
+
+      POSEIDON_CHECK(srv_q->response(0).obj.at(&"status").as_string() == "gs_ok");
       do_role_login_common(impl, fiber, username, fresh_roid);
     }
 
@@ -1336,9 +1342,11 @@ do_req_role_create(const shptr<Implementation>& impl,
     service.launch(srv_q);
     fiber.yield(srv_q);
 
-    auto status = srv_q->response(0).obj.at(&"status").as_string();
-    if(status != "gs_ok") {
-      POSEIDON_LOG_DEBUG(("Could not acquire nickname `$1`: $2"), nickname, status);
+    if(srv_q->response(0).error != "")
+      POSEIDON_THROW(("Request `$1` failed: $2"), srv_q->opcode(), srv_q->response(0).error);
+
+    if(srv_q->response(0).obj.at(&"status").as_string() != "gs_ok") {
+      POSEIDON_LOG_WARN(("Could not acquire nickname `$1`: $2"), nickname, srv_q->response(0).obj);
       response.try_emplace(&"status", &"sc_nickname_conflict");
       return;
     }
@@ -1356,9 +1364,11 @@ do_req_role_create(const shptr<Implementation>& impl,
     service.launch(srv_q);
     fiber.yield(srv_q);
 
-    status = srv_q->response(0).obj.at(&"status").as_string();
-    if(status != "gs_ok") {
-      POSEIDON_LOG_WARN(("Could not create role `$1` (`$2`): $3"), roid, nickname, status);
+    if(srv_q->response(0).error != "")
+      POSEIDON_THROW(("Request `$1` failed: $2"), srv_q->opcode(), srv_q->response(0).error);
+
+    if(srv_q->response(0).obj.at(&"status").as_string() != "gs_ok") {
+      POSEIDON_LOG_WARN(("Could not create role `$1` (`$2`): $3"), roid, nickname, srv_q->response(0).obj);
       response.try_emplace(&"status", &"sc_role_creation_failure");
       return;
     }
@@ -1397,6 +1407,15 @@ do_req_role_login(const shptr<Implementation>& impl,
     auto srv_q = new_sh<Service_Future>(do_find_my_monitor(), &"monitor/role/load", tx_args);
     service.launch(srv_q);
     fiber.yield(srv_q);
+
+    if(srv_q->response(0).error != "")
+      POSEIDON_THROW(("Request `$1` failed: $2"), srv_q->opcode(), srv_q->response(0).error);
+
+    if(srv_q->response(0).obj.at(&"status").as_string() != "gs_ok") {
+      POSEIDON_LOG_WARN(("Could not load role `$1`: $2"), roid, srv_q->response(0).obj);
+      response.try_emplace(&"status", &"sc_role_unavailable");
+      return;
+    }
 
     do_role_login_common(impl, fiber, username, roid);
 
