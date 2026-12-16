@@ -89,6 +89,49 @@ do_find_my_monitor()
     return monitor_service_uuid;
   }
 
+bool
+do_list_roles(cow_int64_dictionary<::taxon::V_object>& raw_avatars,
+      ::poseidon::Abstract_Fiber& fiber, const phcow_string& username)
+  {
+    raw_avatars.clear();
+
+    ::taxon::V_object tx_args;
+    tx_args.try_emplace(&"username", username.rdstr());
+
+    auto srv_q = new_sh<Service_Future>(do_find_my_monitor(), &"monitor/role/list", tx_args);
+    service.launch(srv_q);
+    fiber.yield(srv_q);
+
+    if(srv_q->response(0).error != "") {
+      POSEIDON_LOG_WARN(("Could not list roles of `$1`: $2"), username, srv_q->response(0).error);
+      return false;
+    }
+
+    const auto& raw_avatar_objs = srv_q->response(0).obj.at(&"raw_avatars").as_object();
+    raw_avatars.reserve(raw_avatar_objs.size());
+    for(const auto& r : raw_avatar_objs) {
+      // For intermediate servers, an avatar is transferred as a JSON
+      // string. We will not send a raw string to the client, so parse it.
+      // Mind a fresh role (that has just been created but has not been
+      // loaded yet), whose avatar is an empty string.
+      int64_t roid = 0;
+      ::asteria::ascii_numget numg;
+      POSEIDON_CHECK(numg.parse_DI(r.first.data(), r.first.length()) == r.first.length());
+      numg.cast_I(roid, 0, INT64_MAX);
+
+      ::taxon::V_object avatar;
+      if(r.second.as_string_length() > 0) {
+        ::taxon::Value temp_value;
+        POSEIDON_CHECK(temp_value.parse(r.second.as_string()));
+        avatar = temp_value.as_object();
+      }
+
+      POSEIDON_LOG_DEBUG(("Found role `$1` of user `$2`"), roid, username);
+      raw_avatars.try_emplace(roid, avatar);
+    }
+    return true;
+  }
+
 void
 do_publish_user_on_redis(::poseidon::Abstract_Fiber& fiber, const User_Record& uinfo, seconds ttl)
   {
@@ -414,39 +457,9 @@ do_server_hws_callback(const shptr<Implementation>& impl,
         uconn.weak_session = session;
         uconn.rate_time = steady_clock::now();
         uconn.pong_time = uconn.rate_time;
-
-        ::taxon::V_object tx_args;
-        tx_args.try_emplace(&"username", uinfo.username.rdstr());
-
-        auto srv_q = new_sh<Service_Future>(do_find_my_monitor(), &"monitor/role/list", tx_args);
-        service.launch(srv_q);
-        fiber.yield(srv_q);
-
-        if(srv_q->response(0).error != "") {
-          POSEIDON_LOG_WARN(("Could not list roles of `$1`: $2"), uinfo.username, srv_q->response(0).error);
+        if(!do_list_roles(uconn.cached_raw_avatars, fiber, uinfo.username)) {
           session->ws_shut_down(::poseidon::ws_status_try_again_later);
           return;
-        }
-
-        for(const auto& r : srv_q->response(0).obj.at(&"raw_avatars").as_object()) {
-          // For intermediate servers, an avatar is transferred as a JSON
-          // string. We will not send a raw string to the client, so parse it.
-          // Mind a fresh role (that has just been created but has not been
-          // loaded yet), whose avatar is an empty string.
-          int64_t roid = 0;
-          ::asteria::ascii_numget numg;
-          POSEIDON_CHECK(numg.parse_DI(r.first.data(), r.first.length()) == r.first.length());
-          numg.cast_I(roid, 0, INT64_MAX);
-
-          ::taxon::V_object avatar;
-          if(r.second.as_string_length() > 0) {
-            ::taxon::Value temp_value;
-            POSEIDON_CHECK(temp_value.parse(r.second.as_string()));
-            avatar = temp_value.as_object();
-          }
-
-          POSEIDON_LOG_DEBUG(("Found role `$1` of user `$2`"), roid, uinfo.username);
-          uconn.cached_raw_avatars.try_emplace(roid, avatar);
         }
 
         do_publish_user_on_redis(fiber, uinfo, impl->redis_role_ttl);
@@ -1405,8 +1418,13 @@ do_req_role_logout(const shptr<Implementation>& impl,
 
     do_role_logout_common(impl, fiber, username);
 
-    // Include my role list in the response, so the user may select an existing
-    // role, or create a new one.
+    // The role has been written back, so the list is up to date now. Include
+    // it in the response, so the user may select an existing role, or create a
+    // new one.
+    cow_int64_dictionary<::taxon::V_object> raw_avatars;
+    POSEIDON_CHECK(do_list_roles(raw_avatars, fiber, username));
+    impl->connections.mut(username).cached_raw_avatars = move(raw_avatars);
+
     ::taxon::V_array avatar_list;
     for(const auto& r : impl->connections.at(username).cached_raw_avatars)
       avatar_list.emplace_back(r.second);
