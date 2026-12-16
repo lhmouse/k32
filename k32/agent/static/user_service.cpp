@@ -862,7 +862,6 @@ do_ping_timer_callback(const shptr<Implementation>& impl,
       if(now - it->second.pong_time > impl->client_ping_interval * 3) {
         POSEIDON_LOG_DEBUG(("PING timed out: username `$1`"), it->first);
         session->ws_shut_down(user_ws_status_ping_timeout);
-        impl->expired_username_list.emplace_back(it->first);
         continue;
       }
 
