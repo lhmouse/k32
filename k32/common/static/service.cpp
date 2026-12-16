@@ -692,7 +692,7 @@ Service::
 service_index() const noexcept
   {
     if(!this->m_impl)
-      return 0;
+      return -1;
 
     return this->m_impl->appointment.index();
   }
