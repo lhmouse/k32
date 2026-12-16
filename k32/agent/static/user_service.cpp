@@ -514,7 +514,9 @@ do_server_hws_callback(const shptr<Implementation>& impl,
         if(serial.is_null())
           break;
 
-        // The client expects a response.
+        // The client expects a response. Include the request opcode and echo
+        // the serial for matching.
+        response.insert_or_assign(&"%req_opcode", opcode);
         response.insert_or_assign(&"%serial", serial);
         temp_value = response;
 
@@ -1407,7 +1409,14 @@ do_req_role_logout(const shptr<Implementation>& impl, ::poseidon::Abstract_Fiber
 
     do_role_logout_common(impl, fiber, username);
 
+    // Include my role list in the response, so the user may select an existing
+    // role, or create a new one.
+    ::taxon::V_array avatar_list;
+    for(const auto& r : impl->connections.at(username).cached_raw_avatars)
+      avatar_list.emplace_back(r.second);
+
     response.try_emplace(&"status", &"sc_ok");
+    response.try_emplace(&"avatar_list", avatar_list);
   }
 
 }  // namespace

@@ -63,7 +63,11 @@ Fields of server-to-client messages are defined as follows:
 
 * `%opcode` <sub>string, optional</sub> : Functionality of this message. This is
   only set when a server sends a message actively; when responding to a previous
-  request message from the client, this field is not set.
+  request message from the client, this field is not set and `%req_opcode` is
+  set instead.
+* `%req_opcode` <sub>string, optional</sub> : Functionality of the request
+  message to which this response corresponds. This is only set when responding
+  to a previous request message from the client.
 * `%serial` <sub>any value, optional</sub> : If a previous message from the
   client had `serial`, this echos the value back, maintaining a one-to-one
   relationship between a request-response message pair. The server shall never
@@ -135,10 +139,13 @@ strings:
 * Response Parameters
 
   - `status` <sub>string</sub> : [General client-to-server status code.](#client-to-server-opcodes)
+  - `avatar_list` <sub>array of objects</sub> : Updated list of available roles.
 
 * Description
 
-  Logs out from a role. After logging out, the server will send a new role list.
+  Logs out from a role. The response contains the updated role list in
+  `avatar_list`, from which the client may select another role or create a new
+  one.
 
 [back to table of contents](#table-of-contents)
 
