@@ -28,8 +28,8 @@ parse_from_string(const cow_string& str)
     this->messages.clear();
     for(const auto& r : root.at(&"messages").as_array()) {
       auto& msg = this->messages.emplace_back();
-      msg.first = r.as_array().at(0).as_time();
-      msg.second = r.as_array().at(1).as_string();
+      msg.timestamp = r.as_object().at(&"timestamp").as_time();
+      msg.raw_payload = r.as_object().at(&"raw_payload").as_string();
     }
   }
 
@@ -44,9 +44,9 @@ serialize_to_string() const
 
     auto pa = &(root.open(&"messages").open_array());
     for(const auto& msg : this->messages) {
-      auto& sub = pa->emplace_back().open_array();
-      sub.emplace_back(msg.first);   // 0
-      sub.emplace_back(msg.second);  // 1
+      auto& sub = pa->emplace_back().open_object();
+      sub.try_emplace(&"timestamp", msg.timestamp);
+      sub.try_emplace(&"raw_payload", msg.raw_payload);
     }
 
     return ::taxon::Value(root).to_string();

@@ -134,20 +134,20 @@ do_thread_check_multi(const shptr<Implementation>& impl,
         impl->chat_threads.try_emplace(thread_key, thread);
       }
 
-    // Copy messages.
-    ::std::multimap<system_time, cow_string> sorted_messages;
+    // Copy and sort messages.
+    cow_vector<Chat_Message> sorted_messages;
     for(const auto& thread_key : thread_key_list)
       if(auto pth = impl->chat_threads.ptr(thread_key))
-        sorted_messages.insert(
+        sorted_messages.append(
             ::std::upper_bound(pth->messages.begin(), pth->messages.end(),
-                               ::std::make_pair(last_check_time, cow_string())),
+                               last_check_time, Chat_Message::timestamp_less()),
             pth->messages.end());
 
     // Pack sorted messages.
     ::taxon::V_array raw_payload_list;
     raw_payload_list.reserve(sorted_messages.size());
     for(const auto& r : sorted_messages)
-      raw_payload_list.emplace_back(r.second);
+      raw_payload_list.emplace_back(move(r.raw_payload));
 
     response.try_emplace(&"raw_payload_list", raw_payload_list);
     response.try_emplace(&"check_time", system_clock::now());
@@ -217,10 +217,13 @@ do_thread_append(const shptr<Implementation>& impl,
     if(thread.messages.size() > impl->max_number_of_messages_per_thread + 200)
       thread.messages.erase(0, thread.messages.size() - impl->max_number_of_messages_per_thread);
 
-    // Append a new message. The timestamp is truncated to milliseconds to avoid
-    // round-off errors.
+    // Append a new message.
+    Chat_Message msg;
+    msg.timestamp = system_clock::now();
+    msg.raw_payload = raw_payload;
+    thread.messages.emplace_back(move(msg));
+
     thread.update_time = system_clock::now();
-    thread.messages.emplace_back(time_point_cast<milliseconds>(thread.update_time), raw_payload);
     impl->chat_threads.insert_or_assign(thread_key, thread);
 
     response.try_emplace(&"status", &"gs_ok");
