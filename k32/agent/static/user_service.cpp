@@ -161,8 +161,10 @@ do_role_login_common(const shptr<Implementation>& impl,
     double load_factor = HUGE_VAL;
     for(const auto& r : service.all_service_records())
       if((r.second.zone_id == service.zone_id()) && (r.second.service_type == "logic")
-            && (r.second.load_factor <= load_factor))
+            && (r.second.load_factor <= load_factor)) {
         logic_service_uuid = r.first;
+        load_factor = r.second.load_factor;
+      }
 
     if(logic_service_uuid == ::poseidon::uuid_max)
       POSEIDON_THROW(("No logic service online"));
