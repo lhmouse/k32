@@ -1416,6 +1416,7 @@ do_req_role_logout(const shptr<Implementation>& impl, ::poseidon::Abstract_Fiber
       avatar_list.emplace_back(r.second);
 
     response.try_emplace(&"status", &"sc_ok");
+    response.try_emplace(&"%opcode", &"ntfy/role/list");
     response.try_emplace(&"avatar_list", avatar_list);
   }
 
