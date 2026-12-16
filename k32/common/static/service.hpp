@@ -87,8 +87,11 @@ class Service
     const Service_Record&
     find_service_record_opt(const ::poseidon::UUID& remote_service_uuid) const noexcept;
 
-    // Reloads configuration. If `application_name` or `application_password`
-    // is changed, a new service (with a new UUID) is initiated.
+    // Reloads configuration and restarts the service's timers and internal
+    // server. The service UUID and service index are assigned only once and are
+    // preserved across reloads, even if `application_name` or
+    // `application_password` is changed. Existing connections and cached remote
+    // service records are not reset.
     void
     reload(const ::poseidon::Config_File& conf_file, const cow_string& service_type);
 
