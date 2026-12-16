@@ -166,8 +166,7 @@ do_client_ws_callback(const shptr<Implementation>& impl,
         POSEIDON_LOG_INFO(("Connected to service `$1`: $2"), session->remote_address(), data);
         break;
 
-      case ::poseidon::Easy_WS_Client::event_text:
-      case ::poseidon::Easy_WS_Client::event_binary: {
+      case ::poseidon::Easy_WS_Client::event_text: {
         if(session->socket_user_data().is_null())
           return;
 
@@ -198,6 +197,10 @@ do_client_ws_callback(const shptr<Implementation>& impl,
         POSEIDON_LOG_TRACE(("Received response: request_uuid `$1`"), request_uuid);
         break;
       }
+
+      case ::poseidon::Easy_WS_Client::event_binary:
+        session->ws_shut_down(::poseidon::ws_status_not_acceptable);
+        break;
 
       case ::poseidon::Easy_WS_Client::event_pong:
         break;
@@ -340,95 +343,95 @@ do_server_ws_callback(const shptr<Implementation>& impl,
   {
     switch(event)
       {
-      case ::poseidon::Easy_WS_Server::event_open:
-        {
-          ::poseidon::Network_Reference uri;
-          POSEIDON_CHECK(::poseidon::parse_network_reference(uri, data) == data.size());
-          cow_string path = ::poseidon::decode_and_canonicalize_uri_path(uri.wire_path);
+      case ::poseidon::Easy_WS_Server::event_open: {
+        ::poseidon::Network_Reference uri;
+        POSEIDON_CHECK(::poseidon::parse_network_reference(uri, data) == data.size());
+        cow_string path = ::poseidon::decode_and_canonicalize_uri_path(uri.wire_path);
 
-          if(path.size() != 37) {
-            session->ws_shut_down(::poseidon::ws_status_forbidden);
-            return;
-          }
-
-          path.erase(0, 1);
-          ::poseidon::UUID uuid_in_path;
-          if((uuid_in_path.parse(path) != 36) || (uuid_in_path != impl->service_uuid)) {
-            session->ws_shut_down(::poseidon::ws_status_forbidden);
-            return;
-          }
-
-          // Check authentication.
-          ::poseidon::UUID request_service_uuid;
-          try {
-            cow_string req_pw;
-            int64_t req_ts = 0;
-
-            ::poseidon::HTTP_Query_Parser parser;
-            parser.reload(uri.wire_query);
-            while(parser.next_element())
-              if(parser.current_name() == "s")
-                request_service_uuid = ::poseidon::UUID(parser.current_value().as_string());
-              else if(parser.current_name() == "ts")
-                req_ts = parser.current_value().as_integer();
-              else if(parser.current_name() == "pw")
-                req_pw = parser.current_value().as_string();
-
-            POSEIDON_CHECK(request_service_uuid != ::poseidon::UUID());
-            int64_t now = ::time(nullptr);
-            POSEIDON_CHECK((req_ts >= now - 60) && (req_ts <= now + 60));
-            char auth_pw[64];
-            do_salt_password(auth_pw, request_service_uuid, req_ts, impl->application_password);
-            POSEIDON_CHECK(req_pw == auth_pw);
-          }
-          catch(exception& stdex) {
-            POSEIDON_LOG_ERROR(("Authentication error from `$1`: $2"), session->remote_address(), stdex);
-            session->ws_shut_down(::poseidon::ws_status_unauthorized);
-            return;
-          }
-
-          session->mut_socket_user_data() = request_service_uuid.to_string();
-          POSEIDON_LOG_INFO(("Accepted service from `$1`: $2"), session->remote_address(), data);
-          break;
+        if(path.size() != 37) {
+          session->ws_shut_down(::poseidon::ws_status_forbidden);
+          return;
         }
 
-      case ::poseidon::Easy_WS_Server::event_text:
+        path.erase(0, 1);
+        ::poseidon::UUID uuid_in_path;
+        if((uuid_in_path.parse(path) != 36) || (uuid_in_path != impl->service_uuid)) {
+          session->ws_shut_down(::poseidon::ws_status_forbidden);
+          return;
+        }
+
+        // Check authentication.
+        ::poseidon::UUID request_service_uuid;
+        try {
+          cow_string req_pw;
+          int64_t req_ts = 0;
+
+          ::poseidon::HTTP_Query_Parser parser;
+          parser.reload(uri.wire_query);
+          while(parser.next_element())
+            if(parser.current_name() == "s")
+              request_service_uuid = ::poseidon::UUID(parser.current_value().as_string());
+            else if(parser.current_name() == "ts")
+              req_ts = parser.current_value().as_integer();
+            else if(parser.current_name() == "pw")
+              req_pw = parser.current_value().as_string();
+
+          POSEIDON_CHECK(request_service_uuid != ::poseidon::UUID());
+          int64_t now = ::time(nullptr);
+          POSEIDON_CHECK((req_ts >= now - 60) && (req_ts <= now + 60));
+          char auth_pw[64];
+          do_salt_password(auth_pw, request_service_uuid, req_ts, impl->application_password);
+          POSEIDON_CHECK(req_pw == auth_pw);
+        }
+        catch(exception& stdex) {
+          POSEIDON_LOG_ERROR(("Authentication error from `$1`: $2"), session->remote_address(), stdex);
+          session->ws_shut_down(::poseidon::ws_status_unauthorized);
+          return;
+        }
+
+        session->mut_socket_user_data() = request_service_uuid.to_string();
+        POSEIDON_LOG_INFO(("Accepted service from `$1`: $2"), session->remote_address(), data);
+        break;
+      }
+
+      case ::poseidon::Easy_WS_Server::event_text: {
+        if(session->socket_user_data().is_null())
+          return;
+
+        ::taxon::Value temp_value;
+        POSEIDON_CHECK(temp_value.parse(data.data(), data.size()));
+        ::taxon::V_object request = temp_value.as_object();
+        temp_value.clear();
+
+        phcow_string opcode;
+        if(request.find_and_erase(temp_value, &"@opcode"))
+          opcode = temp_value.as_string();
+
+        ::poseidon::UUID request_uuid;
+        if(request.find_and_erase(temp_value, &"@uuid"))
+          request_uuid = ::poseidon::UUID(temp_value.as_string());
+
+        // Handle the request in another fiber, so it's stateless.
+        auto fiber3 = new_sh<Remote_Request_Fiber>(impl, session, request_uuid, opcode, request);
+        ::poseidon::fiber_scheduler.launch(fiber3);
+        break;
+      }
+
       case ::poseidon::Easy_WS_Server::event_binary:
-        {
-          if(session->socket_user_data().is_null())
-            return;
-
-          ::taxon::Value temp_value;
-          POSEIDON_CHECK(temp_value.parse(data.data(), data.size()));
-          ::taxon::V_object request = temp_value.as_object();
-          temp_value.clear();
-
-          phcow_string opcode;
-          if(request.find_and_erase(temp_value, &"@opcode"))
-            opcode = temp_value.as_string();
-
-          ::poseidon::UUID request_uuid;
-          if(request.find_and_erase(temp_value, &"@uuid"))
-            request_uuid = ::poseidon::UUID(temp_value.as_string());
-
-          // Handle the request in another fiber, so it's stateless.
-          auto fiber3 = new_sh<Remote_Request_Fiber>(impl, session, request_uuid, opcode, request);
-          ::poseidon::fiber_scheduler.launch(fiber3);
-          break;
-        }
+        session->ws_shut_down(::poseidon::ws_status_not_acceptable);
+        break;
 
       case ::poseidon::Easy_WS_Server::event_pong:
         break;
 
-      case ::poseidon::Easy_WS_Server::event_close:
-        {
-          if(session->socket_user_data().is_null())
-            return;
+      case ::poseidon::Easy_WS_Server::event_close: {
+        if(session->socket_user_data().is_null())
+          return;
 
-          POSEIDON_LOG_INFO(("Disconnected from `$1`: $2"), session->remote_address(), data);
-          break;
-        }
+        POSEIDON_LOG_INFO(("Disconnected from `$1`: $2"), session->remote_address(), data);
+        break;
       }
+    }
   }
 
 struct Remote_Request_Task final : ::poseidon::Abstract_Task
