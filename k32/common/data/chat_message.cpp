@@ -22,7 +22,8 @@ parse_from_string(const cow_string& str)
     ::taxon::V_object root = temp_value.as_object();
     temp_value.clear();
 
-    // TODO: add fields
+    this->timestamp = root.at(&"timestamp").as_time();
+    this->raw_payload = root.at(&"raw_payload").as_string();
   }
 
 cow_string
@@ -32,7 +33,8 @@ serialize_to_string()
   {
     ::taxon::V_object root;
 
-    // TODO: add fields
+    root.try_emplace(&"timestamp", this->timestamp);
+    root.try_emplace(&"raw_payload", this->raw_payload);
 
     return ::taxon::Value(root).to_string();
   }
