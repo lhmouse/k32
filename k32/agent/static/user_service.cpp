@@ -546,6 +546,7 @@ do_server_hws_callback(const shptr<Implementation>& impl,
 
         User_Connection uconn;
         impl->connections.find_and_erase(uconn, username);
+        impl->users.erase(username);
 
         if(uconn.current_roid != 0) {
           // Notify the logic server that the client has disconnected. If the
