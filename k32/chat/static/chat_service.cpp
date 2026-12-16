@@ -91,7 +91,8 @@ do_thread_check_multi(const shptr<Implementation>& impl,
     //
     //   Retrieves messages from all threads in `thread_key_list`. If `last_check_time`
     //   is specified, only messages whose timestamps are _greater than_ `last_check_time`
-    //   are returned.
+    //   are returned. Messages whose timestamps are _greater than_ `check_time` are
+    //   left for the next check.
 
     ////////////////////////////////////////////////////////////
     //
@@ -134,7 +135,10 @@ do_thread_check_multi(const shptr<Implementation>& impl,
         impl->chat_threads.try_emplace(thread_key, thread);
       }
 
-    // Copy and sort messages.
+    // Copy and sort messages. Messages in the current millisecond may still be
+    // appended with the same timestamp, so they are left for the next check.
+    system_time check_time = time_point_cast<milliseconds>(system_clock::now());
+
     cow_vector<Chat_Message> sorted_messages;
     for(const auto& thread_key : thread_key_list)
       if(auto pth = impl->chat_threads.ptr(thread_key))
@@ -143,6 +147,9 @@ do_thread_check_multi(const shptr<Implementation>& impl,
                                last_check_time, Chat_Message::timestamp_less()),
             pth->messages.end());
 
+    ::std::stable_sort(sorted_messages.mut_begin(), sorted_messages.mut_end(),
+                       Chat_Message::timestamp_less());
+
     // Pack sorted messages.
     ::taxon::V_array raw_payload_list;
     raw_payload_list.reserve(sorted_messages.size());
@@ -150,7 +157,7 @@ do_thread_check_multi(const shptr<Implementation>& impl,
       raw_payload_list.emplace_back(move(r.raw_payload));
 
     response.try_emplace(&"raw_payload_list", raw_payload_list);
-    response.try_emplace(&"check_time", system_clock::now());
+    response.try_emplace(&"check_time", check_time);
     response.try_emplace(&"status", &"gs_ok");
   }
 
@@ -217,9 +224,10 @@ do_thread_append(const shptr<Implementation>& impl,
     if(thread.messages.size() > impl->max_number_of_messages_per_thread + 200)
       thread.messages.erase(0, thread.messages.size() - impl->max_number_of_messages_per_thread);
 
-    // Append a new message.
+    // Append a new message. Timestamps are persisted in milliseconds, so truncate
+    // them in advance.
     Chat_Message msg;
-    msg.timestamp = system_clock::now();
+    msg.timestamp = time_point_cast<milliseconds>(system_clock::now());
     msg.raw_payload = raw_payload;
     thread.messages.emplace_back(move(msg));
 
