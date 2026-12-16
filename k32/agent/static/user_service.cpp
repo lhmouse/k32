@@ -1359,7 +1359,7 @@ do_req_role_create(const shptr<Implementation>& impl,
     status = srv_q->response(0).obj.at(&"status").as_string();
     if(status != "gs_ok") {
       POSEIDON_LOG_WARN(("Could not create role `$1` (`$2`): $3"), roid, nickname, status);
-      response.try_emplace(&"status", &"sc_nickname_conflict");
+      response.try_emplace(&"status", &"sc_role_creation_failure");
       return;
     }
 
