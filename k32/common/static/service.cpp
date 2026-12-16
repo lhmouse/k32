@@ -627,7 +627,7 @@ do_publish_timer_callback(const shptr<Implementation>& impl,
     POSEIDON_CHECK(task1->status() == "OK");
     POSEIDON_LOG_TRACE(("Published service `$1`: $2"), cmd.at(1), cmd.at(2));
 
-    if(impl->service_start_time - now <= 60s)
+    if(now <= impl->service_start_time + 60s)
       do_subscribe_timer_callback(impl, timer, fiber, now);
   }
 
