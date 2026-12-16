@@ -415,7 +415,7 @@ do_role_reconnect(const shptr<Implementation>& impl,
 
 void
 do_role_disconnect(const shptr<Implementation>& impl,
-      ::taxon::V_object& response, const ::poseidon::UUID& /*request_service_uuid*/,
+      ::taxon::V_object& response, const ::poseidon::UUID& request_service_uuid,
       ::poseidon::Abstract_Fiber& /*fiber*/, const ::taxon::V_object& request)
   {
     // * Request Parameters
@@ -428,7 +428,8 @@ do_role_disconnect(const shptr<Implementation>& impl,
     //
     // * Description
     //
-    //   Triggers a _disconnect_ event.
+    //   Triggers a _disconnect_ event, if the request comes from the _agent_ that
+    //   holds client connection. Otherwise nothing happens, and an error is returned.
 
     ////////////////////////////////////////////////////////////
     //
@@ -441,6 +442,11 @@ do_role_disconnect(const shptr<Implementation>& impl,
     impl->hyd_roles.find_and_copy(hyd, roid);
     if(!hyd.role) {
       response.try_emplace(&"status", &"gs_role_not_logged_in");
+      return;
+    }
+
+    if(hyd.role->agent_service_uuid() != request_service_uuid) {
+      response.try_emplace(&"status", &"gs_agent_mismatch");
       return;
     }
 

@@ -45,6 +45,7 @@ strings:
 |`gs_role_foreign`            |Role belongs to another server.               |
 |`gs_role_not_logged_in`      |Role not logged in.                           |
 |`gs_reconnect_noop`          |No role to reconnect.                         |
+|`gs_agent_mismatch`          |Role is not held by the requesting agent.     |
 |`gs_role_handler_not_found`  |No handler for client opcode.                 |
 |`gs_role_handler_except`     |Exception in handler for client opcode.       |
 
@@ -477,7 +478,8 @@ strings:
 
 * Description
 
-  Triggers a _disconnect_ event.
+  Triggers a _disconnect_ event, if the request comes from the _agent_ that
+  holds client connection. Otherwise nothing happens, and an error is returned.
 
 [back to table of contents](#table-of-contents)
 
