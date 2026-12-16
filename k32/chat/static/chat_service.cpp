@@ -235,6 +235,8 @@ do_thread_append(const shptr<Implementation>& impl,
     Chat_Message msg;
     msg.timestamp = time_point_cast<milliseconds>(system_clock::now());
     msg.raw_payload = raw_payload;
+    if(!thread.messages.empty() && (msg.timestamp <= thread.messages.back().timestamp))
+      msg.timestamp = thread.messages.back().timestamp + 1ms;
     thread.messages.emplace_back(move(msg));
 
     thread.update_time = system_clock::now();
