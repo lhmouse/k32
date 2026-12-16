@@ -37,11 +37,6 @@ void
 Service_Future::
 do_on_abstract_future_initialize()
   {
-    for(const auto& r : this->m_responses)
-      if(!r.complete)
-        POSEIDON_THROW(("Service request not completed"));
-      else if(!r.error.empty())
-        POSEIDON_THROW(("Service request failed: $1"), r.error);
   }
 
 }  // namespace k32
