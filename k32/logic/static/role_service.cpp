@@ -370,6 +370,23 @@ do_role_reconnect(const shptr<Implementation>& impl,
       const ::poseidon::UUID& /*request_service_uuid*/,
       ::taxon::V_object& response, const ::taxon::V_object& request)
   {
+    // * Request Parameters
+    //
+    //   - `roid_list` <sub>array of integers</sub> : List of IDs of roles to check.
+    //   - `agent_srv` <sub>string</sub> : UUID of _agent_ that holds client connection.
+    //
+    // * Response Parameters
+    //
+    //   - `status` <sub>string</sub> : [General status code.](#general-status-codes)
+    //   - `roid` <sub>integer</sub> : ID of role that has reconnected.
+    //
+    // * Description
+    //
+    //   If a role in `roid_list` has been loaded, triggers a _reconnect_ event.
+    //   Otherwise no role is loaded, and an error is returned.
+
+    ////////////////////////////////////////////////////////////
+    //
     ::std::vector<int64_t> roid_list;
     for(const auto& r : request.at(&"roid_list").as_array()) {
       POSEIDON_CHECK((r.as_integer() >= 1) && (r.as_integer() <= 8'99999'99999'99999));
