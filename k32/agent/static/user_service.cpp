@@ -957,14 +957,16 @@ do_user_check_roles(const shptr<Implementation>& impl,
     // * Response Parameters
     //
     //   - `status` <sub>string</sub> : [General status code.](#general-status-codes)
-    //   - `roles` <sub>object of objects</sub> : Users and their roles.
+    //   - `roles` <sub>object of objects</sub> : Online users among `username_list` and
+    //     their roles. Users that are not online are omitted.
     //     - _key_ <sub>string</sub> : Username.
     //     - `roid` <sub>integer</sub> : Current role ID.
     //     - `logic_srv` <sub>string</sub> : Current logic service UUID.
     //
     // * Description
     //
-    //   Gets role statistics of all users in `username_list`.
+    //   Queries the users in `username_list` and returns their online status. Only
+    //   users that are online are included in `roles`.
 
     ////////////////////////////////////////////////////////////
     //
