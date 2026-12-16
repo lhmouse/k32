@@ -45,6 +45,14 @@ do_set_role_record_common_fields(::taxon::V_object& temp_obj, const shptr<Role>&
   }
 
 void
+do_update_hyd_roles(cow_int64_dictionary<Hydrated_Role>& hyd_roles, const Hydrated_Role& hyd)
+  {
+    auto ptr = hyd_roles.mut_ptr(hyd.roinfo.roid);
+    if(ptr && (ptr->role == hyd.role))
+      ptr->roinfo = hyd.roinfo;
+  }
+
+void
 do_store_role_into_redis(::poseidon::Abstract_Fiber& fiber, Hydrated_Role& hyd, seconds ttl)
   {
     POSEIDON_LOG_DEBUG(("Storing role `$1`: preparing data"), hyd.roinfo.roid);
@@ -182,7 +190,7 @@ do_save_timer_callback(const shptr<Implementation>& impl,
             // It's likely that the application is being shut down, so flush all
             // roles immediately.
             do_store_role_into_redis(fiber, hyd, impl->redis_role_ttl);
-            impl->hyd_roles.find_and_assign(rr.second, hyd);
+            do_update_hyd_roles(impl->hyd_roles, hyd);
             do_flush_role_to_mysql(fiber, hyd);
           }
         }
@@ -232,7 +240,7 @@ do_save_timer_callback(const shptr<Implementation>& impl,
       }
       else {
         do_store_role_into_redis(fiber, hyd, impl->redis_role_ttl);
-        impl->hyd_roles.find_and_assign(roid, hyd);
+        do_update_hyd_roles(impl->hyd_roles, hyd);
       }
     }
   }
@@ -315,7 +323,7 @@ do_role_login(const shptr<Implementation>& impl,
     hyd.role->on_connect();
 
     do_store_role_into_redis(fiber, hyd, impl->redis_role_ttl);
-    impl->hyd_roles.find_and_assign(roid, hyd);
+    do_update_hyd_roles(impl->hyd_roles, hyd);
     do_flush_role_to_mysql(fiber, hyd);
 
     response.try_emplace(&"status", &"gs_ok");
