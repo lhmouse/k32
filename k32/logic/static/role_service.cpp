@@ -53,6 +53,14 @@ do_update_hyd_roles(cow_int64_dictionary<Hydrated_Role>& hyd_roles, const Hydrat
   }
 
 void
+do_erase_hyd_roles(cow_int64_dictionary<Hydrated_Role>& hyd_roles, const Hydrated_Role& hyd)
+  {
+    auto ptr = hyd_roles.ptr(hyd.roinfo.roid);
+    if(ptr && (ptr->role == hyd.role) && (ptr->role->agent_service_uuid() == ::poseidon::uuid_min))
+      hyd_roles.erase(hyd.roinfo.roid);
+  }
+
+void
 do_store_role_into_redis(::poseidon::Abstract_Fiber& fiber, Hydrated_Role& hyd, seconds ttl)
   {
     POSEIDON_LOG_DEBUG(("Storing role `$1`: preparing data"), hyd.roinfo.roid);
@@ -236,7 +244,7 @@ do_save_timer_callback(const shptr<Implementation>& impl,
           hyd.role->on_logout();
 
           do_store_role_into_redis(fiber, hyd, impl->redis_role_ttl);
-          impl->hyd_roles.erase(roid);
+          do_erase_hyd_roles(impl->hyd_roles, hyd);
           do_flush_role_to_mysql(fiber, hyd);
         }
         else {
@@ -371,7 +379,7 @@ do_role_logout(const shptr<Implementation>& impl,
     hyd.role->on_logout();
 
     do_store_role_into_redis(fiber, hyd, impl->redis_role_ttl);
-    impl->hyd_roles.erase(roid);
+    do_erase_hyd_roles(impl->hyd_roles, hyd);
     do_flush_role_to_mysql(fiber, hyd);
 
     response.try_emplace(&"status", &"gs_ok");
