@@ -10,6 +10,7 @@
 #include <poseidon/easy/easy_timer.hpp>
 #include <poseidon/fiber/mysql_check_table_future.hpp>
 #include <poseidon/fiber/redis_query_future.hpp>
+#include <poseidon/fiber/redis_scan_and_get_future.hpp>
 #include <poseidon/static/task_scheduler.hpp>
 #include <poseidon/fiber/mysql_query_future.hpp>
 #include <poseidon/mysql/mysql_connection.hpp>
@@ -585,6 +586,34 @@ do_save_timer_callback(const shptr<Implementation>& impl,
       // Check tables.
       do_mysql_check_table_role(fiber);
       impl->db_ready = true;
+    }
+
+    if(impl->role_records.empty()) {
+      // There might be roles that have been loaded into Redis before this service
+      // was restarted. Only those that belong to this database are taken over.
+      auto pattern = sformat("$1/role/*", service.application_name());
+      auto task1 = new_sh<::poseidon::Redis_Scan_and_Get_Future>(::poseidon::redis_connector, pattern);
+      ::poseidon::task_scheduler.launch(task1);
+      fiber.yield(task1);
+
+      auto mysql_conn = ::poseidon::mysql_connector.allocate_default_connection();
+      for(const auto& r : task1->result()) {
+        Role_Record roinfo;
+        try {
+          roinfo.parse_from_string(r.second);
+        }
+        catch(exception& stdex) {
+          POSEIDON_LOG_WARN(("Invalid role `$1`: $2"), r.first, stdex);
+          continue;
+        }
+
+        if((roinfo._home_host == ::poseidon::hostname) && (roinfo._home_db == mysql_conn->service_uri())) {
+          POSEIDON_LOG_INFO(("Found role `$1` (`$2`) in Redis"), roinfo.roid, roinfo.nickname);
+          impl->role_records.insert_or_assign(roinfo.roid, roinfo);
+        }
+      }
+
+      ::poseidon::mysql_connector.pool_connection(move(mysql_conn));
     }
 
     if(impl->save_buckets.empty()) {
