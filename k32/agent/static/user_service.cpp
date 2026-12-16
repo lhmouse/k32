@@ -565,7 +565,9 @@ do_server_hws_callback(const shptr<Implementation>& impl,
 
         User_Connection uconn;
         impl->connections.find_and_erase(uconn, username);
-        impl->users.erase(username);
+
+        User_Record uinfo;
+        impl->users.find_and_erase(uinfo, username);
 
         if(uconn.current_roid != 0) {
           // Notify the logic server that the client has disconnected. If the
@@ -578,17 +580,19 @@ do_server_hws_callback(const shptr<Implementation>& impl,
           fiber.yield(srv_q);
         }
 
-        // Update logout time.
+        // Update logout time, unless the user has logged in again elsewhere.
         static constexpr char update_user_logout_time[] =
             R"!!!(
               UPDATE `user`
                 SET `logout_time` = ?
                 WHERE `username` = ?
+                      AND `login_time` <= ?
             )!!!";
 
         cow_vector<::poseidon::MySQL_Value> sql_args;
         sql_args.emplace_back(system_clock::now());
         sql_args.emplace_back(username.rdstr());
+        sql_args.emplace_back(uinfo.login_time);
 
         auto task2 = new_sh<::poseidon::MySQL_Query_Future>(::poseidon::mysql_connector,
                                     ::poseidon::mysql_connector.allocate_tertiary_connection(),
