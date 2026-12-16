@@ -45,19 +45,20 @@ do_set_role_record_common_fields(::taxon::V_object& temp_obj, const shptr<Role>&
   }
 
 void
-do_update_hyd_roles(cow_int64_dictionary<Hydrated_Role>& hyd_roles, const Hydrated_Role& hyd)
+do_update_role_if_unchanged(cow_int64_dictionary<Hydrated_Role>& hyd_roles, const Hydrated_Role& hyd)
   {
-    auto ptr = hyd_roles.mut_ptr(hyd.roinfo.roid);
-    if(ptr && (ptr->role == hyd.role))
-      ptr->roinfo = hyd.roinfo;
+    auto it = hyd_roles.mut_find(hyd.roinfo.roid);
+    if((it != hyd_roles.end()) && (it->second.role == hyd.role))
+      it->second.roinfo = hyd.roinfo;
   }
 
 void
-do_erase_hyd_roles(cow_int64_dictionary<Hydrated_Role>& hyd_roles, const Hydrated_Role& hyd)
+do_erase_role_if_unchanged(cow_int64_dictionary<Hydrated_Role>& hyd_roles, const Hydrated_Role& hyd)
   {
-    auto ptr = hyd_roles.ptr(hyd.roinfo.roid);
-    if(ptr && (ptr->role == hyd.role) && (ptr->role->agent_service_uuid() == ::poseidon::uuid_min))
-      hyd_roles.erase(hyd.roinfo.roid);
+    auto it = hyd_roles.mut_find(hyd.roinfo.roid);
+    if((it != hyd_roles.end()) && (it->second.role == hyd.role)
+        && (hyd.role->agent_service_uuid() == ::poseidon::uuid_min))  // only if offline
+      hyd_roles.erase(it);
   }
 
 void
@@ -198,7 +199,7 @@ do_save_timer_callback(const shptr<Implementation>& impl,
             // It's likely that the application is being shut down, so flush all
             // roles immediately.
             do_store_role_into_redis(fiber, hyd, impl->redis_role_ttl);
-            do_update_hyd_roles(impl->hyd_roles, hyd);
+            do_update_role_if_unchanged(impl->hyd_roles, hyd);
             do_flush_role_to_mysql(fiber, hyd);
           }
         }
@@ -244,12 +245,12 @@ do_save_timer_callback(const shptr<Implementation>& impl,
           hyd.role->on_logout();
 
           do_store_role_into_redis(fiber, hyd, impl->redis_role_ttl);
-          do_erase_hyd_roles(impl->hyd_roles, hyd);
+          do_erase_role_if_unchanged(impl->hyd_roles, hyd);
           do_flush_role_to_mysql(fiber, hyd);
         }
         else {
           do_store_role_into_redis(fiber, hyd, impl->redis_role_ttl);
-          do_update_hyd_roles(impl->hyd_roles, hyd);
+          do_update_role_if_unchanged(impl->hyd_roles, hyd);
         }
       }
       catch(exception& stdex) {
@@ -336,7 +337,7 @@ do_role_login(const shptr<Implementation>& impl,
     hyd.role->on_connect();
 
     do_store_role_into_redis(fiber, hyd, impl->redis_role_ttl);
-    do_update_hyd_roles(impl->hyd_roles, hyd);
+    do_update_role_if_unchanged(impl->hyd_roles, hyd);
     do_flush_role_to_mysql(fiber, hyd);
 
     response.try_emplace(&"status", &"gs_ok");
@@ -379,7 +380,7 @@ do_role_logout(const shptr<Implementation>& impl,
     hyd.role->on_logout();
 
     do_store_role_into_redis(fiber, hyd, impl->redis_role_ttl);
-    do_erase_hyd_roles(impl->hyd_roles, hyd);
+    do_erase_role_if_unchanged(impl->hyd_roles, hyd);
     do_flush_role_to_mysql(fiber, hyd);
 
     response.try_emplace(&"status", &"gs_ok");
