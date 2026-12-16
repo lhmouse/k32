@@ -473,12 +473,11 @@ do_server_hws_callback(const shptr<Implementation>& impl,
         temp_value.clear();
 
         phcow_string opcode;
-        if(auto ptr = request.ptr(&"%opcode"))
-          opcode = ptr->as_string();
+        if(request.find_and_erase(temp_value, &"%opcode"))
+          opcode = temp_value.as_string();
 
         ::taxon::Value serial;
-        if(auto ptr = request.ptr(&"%serial"))
-          serial = *ptr;
+        request.find_and_erase(serial, &"%serial");
 
         // Check message rate.
         double rate_limit = impl->client_rate_limit;
@@ -486,7 +485,7 @@ do_server_hws_callback(const shptr<Implementation>& impl,
         if(rate_duration >= 1s)
           rate_limit *= duration_cast<duration<double>>(rate_duration).count();
 
-        if(++ impl->connections.mut(username).rate_counter > rate_limit) {
+        if(impl->connections.mut(username).rate_counter ++ >= rate_limit) {
           session->ws_shut_down(user_ws_status_message_rate_limit);
           return;
         }
@@ -515,8 +514,8 @@ do_server_hws_callback(const shptr<Implementation>& impl,
         if(serial.is_null())
           break;
 
-        // The client expects a response, so send it.
-        response.try_emplace(&"%serial", serial);
+        // The client expects a response.
+        response.insert_or_assign(&"%serial", serial);
         temp_value = response;
 
         auto str = temp_value.to_string(::taxon::option_json_mode);
