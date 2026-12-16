@@ -60,11 +60,21 @@ defined as follows:
 
 Fields of server-to-client messages are defined as follows:
 
-* `%opcode` <sub>string, optional</sub> : Functionality of this message.
+* `%opcode` <sub>string, optional</sub> : Functionality of this message. This
+  field is set in notifications, and may also be set in a response, which then
+  doubles as that notification.
+* `%req_opcode` <sub>string, optional</sub> : This field is set in every
+  response, and echos `%opcode` of the request.
 * `%serial` <sub>any value, optional</sub> : If a previous message from the
   client had `%serial`, this echos the value back, maintaining a one-to-one
   relationship between a request-response message pair. `%opcode` and `%serial`
   may both be set in the same message.
+
+For each client-to-server message, the server sends exactly one response,
+whether or not it has `%serial`. A response always has `%req_opcode`, which
+distinguishes it from a notification. If a request can not be processed (for
+example, when its opcode is unknown), the connection is terminated instead, and
+no response is sent.
 
 Field names without `%` are free for any protocol-specific use.
 
@@ -138,7 +148,8 @@ strings:
 
   Logs out from a role. The response contains the updated role list in
   `avatar_list`, from which the client may select another role or create a new
-  one.
+  one. The response also has `%opcode` set to `ntfy/role/list`, so it can be
+  handled in the same way as that notification.
 
 [back to table of contents](#table-of-contents)
 
