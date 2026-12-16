@@ -143,7 +143,7 @@ do_role_logout_common(const shptr<Implementation>& impl,
 
     // Unlock the connection.
     impl->connections.mut(username).current_roid = 0;
-    impl->connections.mut(username).current_logic_srv = ::poseidon::UUID();
+    impl->connections.mut(username).current_logic_srv = ::poseidon::uuid_min;
   }
 
 void

@@ -132,7 +132,7 @@ do_save_timer_callback(const shptr<Implementation>& impl,
 
       cow_uuid_dictionary<Agent_Request> agent_requests;
       for(const auto& r : impl->hyd_roles)
-        if(r.second.role->agent_service_uuid() != ::poseidon::UUID()) {
+        if(r.second.role->agent_service_uuid() != ::poseidon::uuid_min) {
           auto& ar = agent_requests.open(r.second.role->agent_service_uuid());
           ar.roids_by_username.try_emplace(r.second.roinfo.username, r.second.roinfo.roid);
           ar.username_list.emplace_back(r.second.roinfo.username.rdstr());
@@ -174,7 +174,7 @@ do_save_timer_callback(const shptr<Implementation>& impl,
           if(hyd.role->mf_agent_srv() != it->first)
             continue;
 
-          hyd.role->mf_agent_srv() = ::poseidon::UUID();
+          hyd.role->mf_agent_srv() = ::poseidon::uuid_min;
           hyd.role->mf_dc_since() = now;
           hyd.role->on_disconnect();
 
@@ -352,7 +352,7 @@ do_role_logout(const shptr<Implementation>& impl, ::poseidon::Abstract_Fiber& fi
       return;
     }
 
-    hyd.role->mf_agent_srv() = ::poseidon::UUID();
+    hyd.role->mf_agent_srv() = ::poseidon::uuid_min;
     hyd.role->mf_dc_since() = steady_clock::now();
     hyd.role->on_disconnect();
     hyd.role->on_logout();
@@ -446,7 +446,7 @@ do_role_disconnect(const shptr<Implementation>& impl,
       return;
     }
 
-    hyd.role->mf_agent_srv() = ::poseidon::UUID();
+    hyd.role->mf_agent_srv() = ::poseidon::uuid_min;
     hyd.role->mf_dc_since() = steady_clock::now();
     hyd.role->on_disconnect();
 
