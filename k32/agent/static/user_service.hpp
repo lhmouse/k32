@@ -77,6 +77,7 @@ class User_Service
               ::poseidon::Abstract_Fiber& fiber,
               const phcow_string& username,
               ::taxon::V_object& response,  // output parameter
+              const phcow_string& opcode,
               const ::taxon::V_object& request)>;
 
     // Adds a new WebSocket handler for requests from users. If a new handler
