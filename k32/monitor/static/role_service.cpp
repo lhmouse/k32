@@ -409,6 +409,7 @@ do_store_role_record_into_mysql(::poseidon::Abstract_Fiber& fiber,
                 , `profile` = ?
                 , `whole` = ?
             WHERE `roid` = ?
+                  AND `update_time` <= ?
         )!!!";
 
     cow_vector<::poseidon::MySQL_Value> sql_args;
@@ -419,11 +420,16 @@ do_store_role_record_into_mysql(::poseidon::Abstract_Fiber& fiber,
     sql_args.emplace_back(roinfo.profile);            //     , `profile` = ?
     sql_args.emplace_back(roinfo.whole);              //     , `whole` = ?
     sql_args.emplace_back(roinfo.roid);               // WHERE `roid` = ?
+    sql_args.emplace_back(roinfo.update_time);        //       AND `update_time` <= ?
 
     auto task1 = new_sh<::poseidon::MySQL_Query_Future>(::poseidon::mysql_connector,
                                                         move(mysql_conn_opt), &update_role, sql_args);
     ::poseidon::task_scheduler.launch(task1);
     fiber.yield(task1);
+
+    if(task1->match_count() == 0)
+      POSEIDON_LOG_WARN(("Role `$1` (`$2`) not updated: MySQL has newer data, or no such role"),
+                        roinfo.roid, roinfo.nickname);
 
     POSEIDON_LOG_INFO(("#sav# Stored into MySQL: role `$1` (`$2`), updated on `$3`"),
                       roinfo.roid, roinfo.nickname, roinfo.update_time);
