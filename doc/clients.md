@@ -9,7 +9,6 @@
    3. [`req/role/logout`](#reqrolelogout)
 5. [Server-to-Client Opcodes](#server-to-client-opcodes)
    1. [`ntfy/role/list`](#ntfyrolelist)
-   2. [`ntfy/role/login`](#ntfyrolelogin)
 
 ## Connection Establishment
 
@@ -161,17 +160,5 @@ strings:
   This notification is sent after a user is authenticated successfully but no
   role is currently online. The client may choose to log into an existing role
   from `avatar_list`, or to create a new role.
-
-[back to table of contents](#table-of-contents)
-
-### `ntfy/role/login`
-
-* Notification Parameters
-  - TODO
-
-* Description
-
-  This notification is sent when the user, either selects a role to log into, or
-  reconnects to the server while a role is already online.
 
 [back to table of contents](#table-of-contents)
