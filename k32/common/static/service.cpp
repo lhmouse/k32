@@ -522,7 +522,7 @@ do_subscribe_timer_callback(const shptr<Implementation>& impl,
       if(session)
         session->ws_shut_down(::poseidon::ws_status_normal);
 
-      POSEIDON_LOG_INFO(("Purging expired service `$1`"), r.first);
+      POSEIDON_LOG_INFO(("Purging connection to expired service `$1`"), r.first);
       impl->expired_remote_service_uuid_list.emplace_back(r.first);
     }
 
@@ -549,7 +549,6 @@ do_subscribe_timer_callback(const shptr<Implementation>& impl,
           if(all_received)
             req->mf_abstract_future_complete();
         }
-
     }
   }
 
