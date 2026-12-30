@@ -16,7 +16,6 @@
 #include <poseidon/static/mysql_connector.hpp>
 #include <map>
 #include <list>
-#include <algorithm>
 namespace k32::chat {
 namespace {
 
