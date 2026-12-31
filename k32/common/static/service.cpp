@@ -15,6 +15,7 @@
 #include <poseidon/base/abstract_task.hpp>
 #include <poseidon/static/task_scheduler.hpp>
 #include <poseidon/http/http_query_parser.hpp>
+#include <poseidon/easy/static.hpp>
 #define OPENSSL_API_COMPAT  0x10100000L
 #include <openssl/sha.h>
 #include <openssl/evp.h>

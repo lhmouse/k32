@@ -16,6 +16,7 @@
 #include <poseidon/fiber/mysql_query_future.hpp>
 #include <poseidon/mysql/mysql_connection.hpp>
 #include <poseidon/static/mysql_connector.hpp>
+#include <poseidon/easy/static.hpp>
 #include <asteria/rocket/ascii_numget.hpp>
 namespace k32::agent {
 namespace {

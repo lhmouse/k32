@@ -11,6 +11,7 @@
 #include <poseidon/easy/easy_timer.hpp>
 #include <poseidon/fiber/redis_query_future.hpp>
 #include <poseidon/static/task_scheduler.hpp>
+#include <poseidon/easy/static.hpp>
 #include <list>
 namespace k32::logic {
 namespace {
